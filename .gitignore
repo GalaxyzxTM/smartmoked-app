@@ -1,0 +1,28 @@
+# Build output
+build/
+.dart_tool/
+
+# Python: virtual environment, bytecode, test cache
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Server database file (created on first start, holds local data only)
+*.db
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Local secrets and environment files
+.env
+.env.*
+*.key
+*.pem
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
