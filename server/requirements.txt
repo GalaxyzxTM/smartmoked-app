@@ -1,0 +1,6 @@
+# SmartMoked server - exact versions, so every install gets the same packages.
+# Update: change a version here, reinstall, run the tests.
+fastapi==0.166.0
+uvicorn==0.56.0
+pytest==9.2.0
+httpx==0.29.0
