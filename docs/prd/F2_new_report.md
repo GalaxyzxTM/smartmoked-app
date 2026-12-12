@@ -147,7 +147,7 @@ Confirmation:
 |      Sent to the triage team         |
 |                                      |
 | [!] If anyone is at risk, call       |
-|     emergency services now.          |
+|     emergency services now           |
 |                                      |
 |            [   Done   ]              |
 +--------------------------------------+
@@ -229,6 +229,8 @@ Open questions: none.
 | File | What | FR |
 |---|---|---|
 | `services/api_service.dart` | `createReport()`: POST with the token and a request id; 8 s timeout; 401 -> `SignInExpired`; no answer -> "No connection" message; `newRequestId()` | FR-9, FR-12, FR-13, FR-F2.6 |
+| `utils/text_limit.dart` | `CodePointLimit`: counts characters as the server does (code points) and, when text is added to a full field, cuts only the new part, never splitting an emoji | FR-5, FR-6, NFR-F2.7 |
+| `utils/format.dart` | `directionOf()`: right to left when the first letter is Hebrew (or Arabic) | NFR-F2.7 |
 | `screens/new_report_screen.dart` | Scrollable form: emergency notice, description with code-point counter and limit (only new text is cut), privacy hint, address with limit, group dropdown, right-to-left for Hebrew; checks; one send at a time (locked while leaving too); a new request id only when the report sent differs; messages clear when typing; "Discard this report?" on Back; Confirmation replaces everything above My Reports; expired sign-in -> Sign in with all screens cleared | FR-5 to FR-8, FR-12, FR-13, FR-F2.3, FR-F2.5, FR-F2.6 |
 | `screens/confirmation_screen.dart` | Ticket number, "Sent to the triage team", emergency warning, Done; scrollable | FR-10, FR-11 |
 | `screens/my_reports_screen.dart` | "New report" button | FR-F2.4 |

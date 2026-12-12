@@ -1,6 +1,6 @@
 # F4 Work Queue - feature PRD
 
-`F4 Work Queue · v1.0 · Approved · 2026-12-13 · app: SmartMoked · related to: FR-4, FR-20, FR-24, US-4`
+`F4 Work Queue · v1.0 · Approved · 2026-12-12 · app: SmartMoked · related to: FR-4, FR-20, FR-24`
 
 ## 1. Context and problem
 
@@ -17,7 +17,7 @@ Opening a complaint to act on it (Triage Review, Handle Report), urgency and AI 
 
 ## 2. User stories and acceptance criteria
 
-**US-4 · As a staff member, I want to see the complaints my department must handle, oldest first, so that none is
+**US-F4.1 · As a staff member, I want to see the complaints my department must handle, oldest first, so that none is
 forgotten.** (FR-4, FR-20, FR-24, FR-F4.1 to FR-F4.4)
 
 - **AC-F4.1 (triage queue):** Given residents sent SM-1001 and then SM-1002, both In triage · When a Triage staff
@@ -164,7 +164,7 @@ Open questions: none.
 
 | File | What | FR |
 |---|---|---|
-| `database.py` | `department` column on `complaints` (added to an older file, empty); `TRIAGE`, `DEPARTMENT_STATUSES` (Routed, In progress); `list_queue(department)`: Triage -> status In triage, other -> department matches and status Routed or In progress; ordered by `id ASC`; text cut to 200; only ticket, status, description, address, group, created_at | FR-4, FR-20, FR-24, FR-F4.5 |
+| `database.py` | `department` column on `complaints` (added to an older file, empty); `TRIAGE`, `DEPARTMENT_STATUSES` (Routed, In progress); `list_queue(department)`: Triage -> status In triage, other -> department matches and status Routed or In progress; ordered by `id` (oldest first); text cut to 200; only ticket, status, description, address, group, created_at | FR-4, FR-20, FR-24, FR-F4.5 |
 | `main.py` | `current_staff()` (401, then 403); `GET /queue` | FR-4 |
 | `test_main.py` | Tests listed below | - |
 
@@ -196,4 +196,4 @@ Open questions: none.
 | NFR-F4.4 | App `queue fits at the largest text size`, `queue item is one screen-reader unit` | Largest text size |
 | NFR-F4.5 | App `queue fits in landscape` | Rotate |
 | NFR-F4.6 | App `hebrew text in the queue is right to left` | - |
-| Section 8 | Server `test_staff_without_department_gets_empty_queue`, `test_queue_text_is_cut_to_200`; app `staff without a department see the plain title`, `a broken answer shows Try again, not a crash`, `empty queue with a failed refresh keeps the empty text`, `refresh bar does not move the queue` | - |
+| Section 8 | App `banner is seen when the queue is scrolled down`; server `test_staff_without_department_gets_empty_queue`, `test_queue_text_is_cut_to_200`; app `staff without a department see the plain title`, `a broken answer shows Try again, not a crash`, `empty queue with a failed refresh keeps the empty text`, `refresh bar does not move the queue` | - |

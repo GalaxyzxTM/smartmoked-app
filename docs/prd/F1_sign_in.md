@@ -47,11 +47,11 @@ feature is the door to the app. Every later feature (new report, my reports, wor
 | NFR-F1.1 | Speed | Sign-in answers within 2 seconds when the server is reachable on the same network. |
 | NFR-F1.2 | No server | If the server does not answer within 8 seconds, the user sees the "Cannot connect" message (so always within 10 seconds); the app never freezes or closes. |
 | NFR-F1.3 | Privacy | Passwords are stored on the server only as salted hashes, never as plain text, and never stored in the app. |
+| NFR-F1.4 | Privacy | The sign-in pass is kept only while the app is open; closing the app means signing in again. |
+| NFR-F1.5 | Accessibility | The password field hides what is typed, with an eye button to show it; the email field opens the email keyboard and its Next key moves to the password; error messages are read out by screen readers; password managers can fill both fields. |
 | NFR-F1.6 | Privacy | A wrong email and a wrong password take the same time to answer, so timing does not reveal which emails have accounts. |
 | NFR-F1.7 | Robustness | Email is at most 254 characters and password at most 128; longer input is refused, so no request can make the server do huge work. |
 | NFR-F1.8 | Layout | Sign in fits every screen: on a small phone, in landscape or with the keyboard open, the form scrolls instead of being cut off. |
-| NFR-F1.4 | Privacy | The sign-in pass is kept only while the app is open; closing the app means signing in again. |
-| NFR-F1.5 | Accessibility | The password field hides what is typed, with an eye button to show it; the email field opens the email keyboard and its Next key moves to the password; error messages are read out by screen readers; password managers can fill both fields. |
 
 ## 5. AI behaviour
 
@@ -88,15 +88,14 @@ Sign in:
 
 While the request is on its way the button shows a spinner and cannot be tapped again.
 
-My Reports / Work Queue (until F3 / F4):
+My Reports and Work Queue each have Sign out in their title bar; what they list is specified in F3 and F4.
 
 ```
-+------------------------------+
++------------------------------+      +-------------------------------+
 | My Reports          Sign out |      | Work Queue – Triage  Sign out |
-|                              |
-|  Your reports will appear    |
-|  here.                       |
-+------------------------------+
+|  (the resident's reports,    |      |  (the department's queue,     |
+|   F3)                        |      |   F4)                         |
++------------------------------+      +-------------------------------+
 ```
 
 ## 7. Data
@@ -176,9 +175,10 @@ Open questions: none.
 | `config.dart` | The server address, in one place (`10.0.2.2` on Android, `localhost` on web) | - |
 | `models/session.dart` | `Session` (token, role, department) with `fromJson` | FR-1 |
 | `services/api_service.dart` | All HTTP calls through one replaceable client (tests use a fake): `login`, `logout`; 8 s timeout; turns every failure into a message of section 8 | FR-1, FR-2, FR-F1.3, NFR-F1.2 |
+| `utils/text_limit.dart` | `CodePointLimit`: the email (254) and password (128) limits, counted in characters the way the server counts them | NFR-F1.7 |
 | `screens/sign_in_screen.dart` | The scrollable form, input limits, keyboard Next/Done, eye button, the empty-field check, one request at a time, the spinner (always stopped), messages that clear when typing; opens the right area with `pushReplacement`; `signOut()` shared by both areas (does not wait for the server) | FR-1, FR-2, FR-F1.3, NFR-F1.5, NFR-F1.8 |
-| `screens/my_reports_screen.dart` | Resident area placeholder + Sign out | FR-2 |
-| `screens/work_queue_screen.dart` | Staff area placeholder with the department in the title + Sign out | FR-2 |
+| `screens/my_reports_screen.dart` | Resident area with Sign out (its list: F3) | FR-2 |
+| `screens/work_queue_screen.dart` | Staff area with the department in the title and Sign out (its list: F4) | FR-2 |
 | `main.dart` | The app starts on Sign in | FR-1 |
 | `android/app/src/main/AndroidManifest.xml` | Internet permission; plain http allowed for the local server | FR-1 |
 
@@ -200,5 +200,5 @@ New package: `http` (app side).
 | NFR-F1.3 | `test_passwords_stored_hashed` | - |
 | NFR-F1.6 | `test_unknown_email_still_hashes` | - |
 | NFR-F1.7 | `test_login_too_long_password`, `test_login_too_long_email` | - |
-| NFR-F1.8 | App `sign in fits in landscape with the keyboard open` | Rotate the emulator, open the keyboard |
+| NFR-F1.8 | App `sign in fits in landscape with the keyboard open`, `sign in fits at the largest text size` | Rotate the emulator, open the keyboard; largest text size |
 | Section 8 | App `double submit sends one request`, `double tap on success signs in once`, `typing clears the old message`, `server error shows Something went wrong`, `staff without a department see Work Queue`; server `test_db_path_is_next_to_the_code` | - |

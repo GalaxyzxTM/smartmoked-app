@@ -115,7 +115,8 @@ My Reports:
 +--------------------------------------+
 ```
 
-When a refresh fails with a list on screen, a banner tops the list:
+When a refresh fails with a list on screen, a banner is pinned above the list (it stays visible when the list is
+scrolled):
 `Could not refresh – showing your reports as of 15:59   [Try again]`.
 
 Report Details:
@@ -144,8 +145,8 @@ Report Details:
 
 | Field | Shown where | Rules |
 |---|---|---|
-| Ticket number | List, details | As set in F2 (SM-1001); a ticket is `SM-` followed by 1 to 9 digits 0-9 naming a number of 1 or more |
-| Status | List, details | One of the six statuses of the product PRD; always a word |
+| Ticket number | List, details | As set in F2 (SM-1001); a ticket is `SM-` followed by a number of 1001 or more, written with 4 to 9 digits 0-9 and no leading zero |
+| Status | List, details | One of Received, In triage, Routed, In progress, Resolved, Rejected; always a word. New reports are In triage; staff change it in later features |
 | Text | List (first 200 characters, 2 lines), details (full) | As the resident wrote it |
 | Address, group | Details | As the resident sent them |
 | Category, department | Details | Empty until set later; shown as "Not assigned yet" |
@@ -202,7 +203,7 @@ Open questions: none.
 
 | File | What | FR |
 |---|---|---|
-| `database.py` | `updated_at` column on `complaints`: for an older file, `PRAGMA table_info` check, `ADD COLUMN updated_at TEXT`, then filled from `created_at`; `create_complaint()` writes `updated_at = created_at`; `notes` table (id, complaint_id, text, for_resident, created_at); `list_complaints(user_id)` ordered by `id DESC`, text cut to 200; `get_complaint(user_id, complaint_id)` with the resident's notes ordered by `id`, or None when missing or not the user's; `ticket_id()` accepts only `^SM-(\d{1,9})$` (ASCII digits) with a number ≥ 1001, else None | FR-3, FR-29, FR-30, FR-F3.5 |
+| `database.py` | `updated_at` column on `complaints`: for an older file, `PRAGMA table_info` check, `ADD COLUMN updated_at TEXT`, then filled from `created_at`; `create_complaint()` writes `updated_at = created_at`; `notes` table (id, complaint_id, text, for_resident, created_at); `list_complaints(user_id)` ordered by `id DESC`, text cut to 200; `get_complaint(user_id, complaint_id)` with the resident's notes ordered by `id`, or None when missing or not the user's (category is always empty until F6; department is filled once a complaint is routed, F4); `ticket_id()` accepts only `SM-([1-9]\d{0,8})` (ASCII digits, no leading zero) with a number ≥ 1001, else None | FR-3, FR-29, FR-30, FR-F3.5 |
 | `main.py` | `current_resident()` (401, then 403); `GET /complaints` -> list of `{ticket, status, description, updated_at}`; `GET /complaints/{ticket}` -> full details with notes, or 404 "Report not found" | FR-3, FR-29, FR-30 |
 | `test_main.py` | Tests listed below | - |
 
@@ -212,10 +213,11 @@ Open questions: none.
 |---|---|---|
 | `models/report.dart` | `ReportSummary`, `ReportDetails`, `ReportNote` with `fromJson`; times parsed as UTC, shown in local time | FR-29, FR-30 |
 | `services/api_service.dart` | `listReports()`, `getReport()`; 8 s timeout; 401 -> `SignInExpired`; 404 -> `ReportNotFound`; no answer -> the messages of AC-F3.8 | FR-F3.3 |
-| `screens/my_reports_screen.dart` | Loads on open; spinner / message + Try again / "No reports yet" / list; banner over an old list; pull-down in every state (always scrollable); Refresh; one load at a time, one queued load after it; reloads whenever a screen above it closes (Done or Back on Confirmation, Back from Details), told by a `RouteObserver`; every `setState` after a wait checks `mounted`; a row opens Report Details | FR-29, FR-F3.1 to FR-F3.3 |
+| `screens/my_reports_screen.dart` | Loads on open; spinner / message + Try again / "No reports yet" / list; banner pinned above an old list; pull-down in every state (always scrollable); Refresh; one load at a time, one queued load after it; reloads whenever a screen above it closes (Done or Back on Confirmation, Back from Details or New Report), told by a `RouteObserver`; every `setState` after a wait checks `mounted`; a row opens Report Details | FR-29, FR-F3.1 to FR-F3.3 |
 | `navigation.dart`, `main.dart` | The one `RouteObserver`, registered in `MaterialApp.navigatorObservers` | AC-F3.4 |
 | `screens/report_details_screen.dart` | Loads one report; all fields; "Not assigned yet" and "No notes from staff yet"; Try again on a failure, Back only on not found; scrolls | FR-30, FR-F3.4 |
 | `screens/sign_in_screen.dart` | `goToSignInExpired()` shared by every screen that gets a 401 | AC-F3.9 |
+| `widgets/load_states.dart` | `LoadMessage` (message + Try again) and `StaleBanner` (the out-of-date banner), shared with Work Queue (F4) | FR-F3.3 |
 | `utils/format.dart` | `formatTime()` ("12 Dec 2026, 15:59", local time); `directionOf()` moved here from New Report | NFR-F3.6 |
 
 **Acceptance criteria -> checks:**
@@ -225,11 +227,11 @@ Open questions: none.
 | AC-3.1 | Server `test_details_show_status_and_notes` (status and notes put in directly; a note not for the resident stays hidden); app `list and details show In progress and the note` | - |
 | AC-3.2 | Server `test_list_empty`; app `no reports shows the empty state` (pull-down works there) | Sign in as `resident2` before sending |
 | AC-F3.3 | Server `test_list_newest_first`, `test_list_text_is_cut_to_200`; app `list shows ticket status text and date` | Two reports, newest on top |
-| AC-F3.4 | App `list reloads after a new report`, `reload asked during a load runs after it` | Send, Done, the report is on top |
+| AC-F3.4 | App `list reloads after a new report`, `done on confirmation shows the new report`, `reload asked during a load runs after it` | Send, Done, the report is on top |
 | AC-F3.5 | Server `test_details_own_complaint`; app `tapping a row opens the details` | Tap a row, Back |
 | AC-F3.6 | App `tapping a row opens the details` (category and department "Not assigned yet") | Open an In triage report |
 | AC-F3.7 | App `refresh shows the new status`, `refresh many taps makes one request` | - |
-| AC-F3.8 | App `list load failure shows Try again`, `failed refresh keeps the list under a banner`, `server error shows Try again`, `details load failure shows Try again` | Stop the server, open My Reports |
+| AC-F3.8 | App `list load failure shows Try again`, `try again shows a spinner`, `failed refresh keeps the list under a banner`, `banner is seen when the list is scrolled down`, `empty list with a failed refresh keeps the empty text`, `server error shows Try again`, `details load failure shows Try again` | Stop the server, open My Reports |
 | AC-F3.9 | App `expired sign-in on the list opens Sign in`, `expired sign-in on details opens Sign in` | Restart the server, Refresh |
 | AC-F3.10 | Server `test_list_only_own`, `test_other_residents_complaint_not_found`, `test_unknown_ticket_not_found`, `test_bad_ticket_format_not_found` (SM-1000, SM-0999, Arabic-Indic digits, 20 digits, "abc"); app `not found shows Back only` | Sign in as `resident2` |
 | AC-F3.11 | Server `test_staff_cannot_read_resident_reports` (list and details) | - |

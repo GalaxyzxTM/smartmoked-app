@@ -76,6 +76,10 @@ The data lives in `server/smartmoked.db` (created automatically, not in Git). De
 | F3 My Reports and Report Details (resident) | [docs/prd/F3_my_reports.md](docs/prd/F3_my_reports.md) |
 | F4 Work Queue (staff) | [docs/prd/F4_work_queue.md](docs/prd/F4_work_queue.md) |
 
+Each feature PRD carries two kinds of IDs. Short ones (US-3, FR-5) are the product-level requirements of SmartMoked
+that the feature implements; IDs with the feature number (US-F4.1, FR-F2.3, AC-F3.8) belong to that feature alone.
+The PRD's last section maps every acceptance criterion to its automatic test and a manual check.
+
 ## Tests
 
 ```
