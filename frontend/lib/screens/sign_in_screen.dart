@@ -173,6 +173,17 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 }
 
+// Any screen that gets "sign-in no longer valid" (401) calls this: Sign in
+// with the message, and every other screen cleared, so Back cannot return to a
+// signed-in screen.
+void goToSignInExpired(BuildContext context) {
+  Navigator.pushAndRemoveUntil(
+    context,
+    MaterialPageRoute(builder: (_) => const SignInScreen(message: ApiService.signInExpired)),
+    (_) => false,
+  );
+}
+
 // Shared by both areas: tell the server (without waiting for it) and go back
 // to Sign in at once, so signing out works even when the server is off.
 void signOut(BuildContext context, Session session) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'navigation.dart';
 import 'screens/sign_in_screen.dart';
 
 // Entry point: Flutter starts here and draws SmartMokedApp.
@@ -18,6 +19,7 @@ class SmartMokedApp extends StatelessWidget {
       title: 'SmartMoked',
       // One seed colour; Material derives the full colour scheme from it.
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo)),
+      navigatorObservers: [routeObserver],
       home: const SignInScreen(),
     );
   }

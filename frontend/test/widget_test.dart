@@ -8,12 +8,14 @@ import 'package:http/testing.dart';
 import 'package:smartmoked/main.dart';
 import 'package:smartmoked/services/api_service.dart';
 
-// A fake server: answers /login with the given status and JSON body,
-// and counts how many requests arrived.
+// A fake server: answers /login with the given status and JSON body, and
+// counts the sign-in requests. The My Reports list (loaded after a resident
+// signs in) is empty and not counted.
 int requestCount = 0;
 
 MockClient fakeServer(int status, Map<String, dynamic> body) {
   return MockClient((request) async {
+    if (request.url.path == '/complaints') return http.Response('[]', 200);
     requestCount++;
     return http.Response(jsonEncode(body), status);
   });

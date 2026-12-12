@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../models/session.dart';
 import '../services/api_service.dart';
+import '../utils/format.dart';
 import 'confirmation_screen.dart';
 import 'sign_in_screen.dart';
 
@@ -50,16 +51,6 @@ class CodePointLimit extends TextInputFormatter {
     final cut = String.fromCharCodes(text.runes.take(max));
     return TextEditingValue(text: cut, selection: TextSelection.collapsed(offset: cut.length));
   }
-}
-
-// Hebrew (or Arabic) text is written right to left: the field follows the
-// first letter typed, so punctuation and alignment look right.
-TextDirection directionOf(String text) {
-  final firstLetter = RegExp(r'[A-Za-z֐-ۿ]').firstMatch(text)?.group(0);
-  if (firstLetter != null && RegExp(r'[֐-ۿ]').hasMatch(firstLetter)) {
-    return TextDirection.rtl;
-  }
-  return TextDirection.ltr;
 }
 
 // A resident writes a report in their own words and sends it once.
@@ -151,12 +142,7 @@ class _NewReportScreenState extends State<NewReportScreen> {
     } on SignInExpired {
       if (!mounted) return;
       leaving = true;
-      // Clear every screen: nothing signed-in stays behind Sign in.
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const SignInScreen(message: ApiService.signInExpired)),
-        (_) => false,
-      );
+      goToSignInExpired(context);
     } on ApiException catch (e) {
       // The form keeps what was typed, ready to try again.
       if (mounted) setState(() => _error = e.message);

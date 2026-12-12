@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:smartmoked/models/session.dart';
+import 'package:smartmoked/navigation.dart';
 import 'package:smartmoked/screens/my_reports_screen.dart';
 import 'package:smartmoked/screens/new_report_screen.dart';
 import 'package:smartmoked/services/api_service.dart';
@@ -16,10 +17,12 @@ const streetlight = 'The streetlight next to building 12 has been out for three 
 // Every request body the fake server received, in order.
 List<Map<String, dynamic>> sent = [];
 
-// A fake server: records each request, then gives the answer for that try
-// (the last answer repeats if there are more tries than answers).
+// A fake server: the My Reports list is empty; each report sent is recorded
+// and gets the answer for that try (the last answer repeats if there are more
+// tries than answers).
 MockClient fakeServer(List<http.Response Function()> answers) {
   return MockClient((request) async {
+    if (request.method == 'GET') return http.Response('[]', 200);
     sent.add(jsonDecode(request.body) as Map<String, dynamic>);
     return answers[(sent.length - 1).clamp(0, answers.length - 1)]();
   });
@@ -30,8 +33,9 @@ http.Response noNetwork() => throw http.ClientException('Connection refused');
 
 // Opens My Reports as a signed-in resident, then New Report.
 Future<void> openNewReport(WidgetTester tester) async {
-  await tester.pumpWidget(const MaterialApp(
-    home: MyReportsScreen(session: Session(token: 't1', role: 'resident')),
+  await tester.pumpWidget(MaterialApp(
+    navigatorObservers: [routeObserver], // as in the real app
+    home: const MyReportsScreen(session: Session(token: 't1', role: 'resident')),
   ));
   await tester.tap(find.text('New report'));
   await tester.pumpAndSettle();
@@ -53,7 +57,11 @@ String descriptionText(WidgetTester tester) =>
     tester.widget<TextField>(find.widgetWithText(TextField, 'What is the problem?')).controller!.text;
 
 void main() {
-  setUp(() => sent = []);
+  setUp(() {
+    sent = [];
+    // A safe default, so no test depends on the fake the previous test left.
+    ApiService.client = fakeServer([created]);
+  });
 
   // AC-4.1: the emergency notice is on New Report, before anything is typed.
   testWidgets('new report shows the emergency notice', (WidgetTester tester) async {
@@ -197,6 +205,7 @@ void main() {
   testWidgets('back while sending still ends in My Reports', (WidgetTester tester) async {
     final answer = Completer<http.Response>();
     ApiService.client = MockClient((request) {
+      if (request.method == 'GET') return Future.value(http.Response('[]', 200));
       sent.add(jsonDecode(request.body) as Map<String, dynamic>);
       return answer.future;
     });

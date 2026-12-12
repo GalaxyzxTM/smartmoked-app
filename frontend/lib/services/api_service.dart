@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
+import '../models/report.dart';
 import '../models/session.dart';
 
 // A failure the screen can show as it is: the message is already user text.
@@ -17,6 +18,12 @@ class ApiException implements Exception {
 // the screen sends the user back to Sign in.
 class SignInExpired implements Exception {
   const SignInExpired();
+}
+
+// The report does not exist, or is not this resident's (the server answers
+// both the same way): Report Details offers only Back.
+class ReportNotFound implements Exception {
+  const ReportNotFound();
 }
 
 // The only class that talks to the server. Screens call these methods and
@@ -35,6 +42,49 @@ class ApiService {
   static const String serverError = 'Something went wrong – try again';
   static const String reportNotSent = 'No connection – your report was not sent';
   static const String signInExpired = 'Your sign-in has expired – please sign in again';
+  static const String cannotLoadReports = 'Cannot load your reports – check your connection';
+  static const String cannotLoadReport = 'Cannot load this report – check your connection';
+  static const String reportNotFound = 'This report was not found';
+
+  // GET with the token; turns every failure into the right exception.
+  // Returns the decoded JSON of a 200 answer.
+  static Future<dynamic> _get(String path, String token, String noAnswerMessage) async {
+    final http.Response response;
+    try {
+      response = await client
+          .get(Uri.parse('$serverUrl$path'), headers: {'Authorization': 'Bearer $token'})
+          .timeout(_timeout);
+    } catch (_) {
+      throw ApiException(noAnswerMessage);
+    }
+    if (response.statusCode == 401) throw const SignInExpired();
+    if (response.statusCode == 404) throw const ReportNotFound();
+    if (response.statusCode != 200) throw const ApiException(serverError);
+    return jsonDecode(utf8.decode(response.bodyBytes));
+  }
+
+  // GET /complaints -> the resident's reports, newest first.
+  static Future<List<ReportSummary>> listReports(String token) async {
+    final json = await _get('/complaints', token, cannotLoadReports);
+    try {
+      return [
+        for (final row in json as List<dynamic>) ReportSummary.fromJson(row as Map<String, dynamic>),
+      ];
+    } catch (_) {
+      throw const ApiException(serverError);
+    }
+  }
+
+  // GET /complaints/{ticket} -> one report in full.
+  static Future<ReportDetails> getReport(String token, String ticket) async {
+    // encodeComponent: the ticket is put into the URL safely, whatever it holds.
+    final json = await _get('/complaints/${Uri.encodeComponent(ticket)}', token, cannotLoadReport);
+    try {
+      return ReportDetails.fromJson(json as Map<String, dynamic>);
+    } catch (_) {
+      throw const ApiException(serverError);
+    }
+  }
 
   // A random id for one report. Sent with every try of the same report, so a
   // retry after a lost answer gets the first ticket back instead of a copy.
