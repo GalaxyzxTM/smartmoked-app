@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -264,6 +265,84 @@ void main() {
     expect(roomy.formatEditUpdate(old, typed).text, 'abcdeXYfghij');
   });
 
+  // A keyboard suggestion replacing a word in a full field ("teh" -> "the ")
+  // must not cut the end of the report.
+  test('a replaced word in a full field keeps the end', () {
+    final limit = CodePointLimit(20);
+    const old = TextEditingValue(text: 'teh cat sat on matt!', selection: TextSelection.collapsed(offset: 3));
+    const fixed = TextEditingValue(text: 'the  cat sat on matt!', selection: TextSelection.collapsed(offset: 4));
+    final result = limit.formatEditUpdate(old, fixed).text;
+    expect(result, endsWith('matt!'));
+    expect(result.runes.length, 20);
+  });
+
+  // An emoji at the limit is never split in half.
+  test('the limit never splits an emoji', () {
+    final limit = CodePointLimit(5);
+    const old = TextEditingValue(text: 'abcd', selection: TextSelection.collapsed(offset: 4));
+    const typed = TextEditingValue(text: 'abcd😀😀', selection: TextSelection.collapsed(offset: 8));
+    expect(limit.formatEditUpdate(old, typed).text, 'abcd😀');
+  });
+
+  // Discard chosen while the report is already on its way: if it is not
+  // saved, the screen closes as asked; nothing is sent later.
+  testWidgets('discard while sending, then not sent: closes', (WidgetTester tester) async {
+    final answer = Completer<http.Response>();
+    ApiService.client = MockClient((request) {
+      if (request.method == 'GET') return Future.value(http.Response('[]', 200));
+      sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+      return answer.future;
+    });
+    await openNewReport(tester);
+    await fillIn(tester);
+    final button = find.widgetWithText(FilledButton, 'Send');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pageBack();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Discard'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('New Report'), findsOneWidget); // waits for the answer
+    // Back again while waiting: no second question.
+    await tester.pageBack();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Discard this report?'), findsNothing);
+
+    answer.completeError(http.ClientException('Connection refused'));
+    await tester.pumpAndSettle();
+    expect(find.text('My Reports'), findsOneWidget);
+    expect(find.text('New Report'), findsNothing);
+    expect(sent, hasLength(1));
+  });
+
+  // ... and if it was saved, the resident is told so: Confirmation.
+  testWidgets('discard while sending, then saved: Confirmation', (WidgetTester tester) async {
+    final answer = Completer<http.Response>();
+    ApiService.client = MockClient((request) {
+      if (request.method == 'GET') return Future.value(http.Response('[]', 200));
+      sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+      return answer.future;
+    });
+    await openNewReport(tester);
+    await fillIn(tester);
+    final button = find.widgetWithText(FilledButton, 'Send');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pageBack();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Discard'));
+    await tester.pump(const Duration(seconds: 1));
+
+    answer.complete(created());
+    await tester.pumpAndSettle();
+    expect(find.text('SM-1001'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('My Reports'), findsOneWidget);
+  });
+
   // AC-F2.9: 401 -> Sign in with the message, and no screen left behind it.
   testWidgets('expired sign-in opens Sign in', (WidgetTester tester) async {
     ApiService.client = fakeServer([() => http.Response('{"detail":"Please sign in again"}', 401)]);
@@ -302,6 +381,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Discard this report?'), findsNothing);
     expect(find.text('My Reports'), findsOneWidget);
+  });
+
+  // NFR-F2.6: at the largest text size the privacy hint is shown whole.
+  testWidgets('privacy hint is not cut at large text', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(412, 915); // a common phone, in dp
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await openNewReport(tester);
+    final hint = tester.renderObject<RenderParagraph>(
+        find.text('Please do not write names or phone numbers'));
+    expect(hint.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull); // nothing overflows (the group field)
+  });
+
+  // Screen readers name both fields (their labels are their names).
+  testWidgets('screen readers name the fields', (WidgetTester tester) async {
+    final handle = tester.ensureSemantics();
+    await openNewReport(tester);
+    expect(find.bySemanticsLabel(RegExp('What is the problem')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Address')), findsOneWidget);
+    handle.dispose();
   });
 
   // NFR-F2.6: landscape with the keyboard open scrolls instead of overflowing.

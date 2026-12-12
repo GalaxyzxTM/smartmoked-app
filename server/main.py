@@ -67,6 +67,17 @@ async def validation_error(request: Request, exc: RequestValidationError):
     # long) is an invalid report: 400, like every other broken rule. Other
     # endpoints keep FastAPI's usual 422.
     if request.url.path == "/complaints":
+        # The body is checked before the endpoint runs, so the order of the
+        # checks is kept here too: who are you (401), are you allowed (403),
+        # and only then is the data right (400).
+        user_id = tokens.get(bearer_token(request.headers.get("authorization")))
+        user = database.find_user_by_id(user_id) if user_id is not None else None
+        if user is None:
+            return JSONResponse(status_code=401, content={"detail": "Please sign in again"})
+        if request.method == "POST" and user["role"] != "resident":
+            return JSONResponse(
+                status_code=403, content={"detail": "Only residents can send reports"}
+            )
         return JSONResponse(status_code=400, content={"detail": "Invalid report"})
     return await request_validation_exception_handler(request, exc)
 
@@ -132,14 +143,35 @@ def current_resident(authorization):
     return user
 
 
+# The characters the app's trim() removes (Dart's list), written as numbers so
+# they stay visible. Python's plain strip() removes a few more, which would let
+# the app accept a report the server then refuses; with one list both agree.
+WHITESPACE = "".join(
+    chr(code)
+    for code in (
+        0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x85, 0xA0, 0x1680,
+        *range(0x2000, 0x200B),  # U+2000 to U+200A
+        0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF,
+    )
+)
+
+
 def check_complaint(body):
     """Apply the data rules of the F2 PRD (section 7); answer 400 if one fails.
 
     Python's len() counts Unicode code points - the app counts the same way,
     so both sides agree on what "1000 characters" means.
     """
-    description = body.description.strip()
-    address = body.address.strip()
+    description = body.description.strip(WHITESPACE)
+    address = body.address.strip(WHITESPACE)
+    try:
+        # A lone half of an emoji (a "surrogate") cannot be stored. The request
+        # check usually refuses it first; this is the safety net, so it is
+        # always an invalid report (400), never a server error (500).
+        description.encode("utf-8")
+        address.encode("utf-8")
+    except UnicodeEncodeError:
+        raise HTTPException(400, "Invalid report")
     if not 10 <= len(description) <= 1000:
         raise HTTPException(400, "Please describe the problem in 10 to 1000 characters")
     if not 5 <= len(address) <= 200:

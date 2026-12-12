@@ -35,6 +35,10 @@ class _NewReportScreenState extends State<NewReportScreen> {
 
   bool _sending = false;
   String? _error;
+  // Discard was chosen while the report was already on its way. It cannot be
+  // taken back, so the answer decides: saved -> Confirmation (the truth),
+  // not saved -> the screen closes as asked.
+  bool _leaveAfterSend = false;
 
   @override
   void dispose() {
@@ -109,12 +113,20 @@ class _NewReportScreenState extends State<NewReportScreen> {
     } catch (_) {
       if (mounted) setState(() => _error = ApiService.serverError);
     } finally {
+      // Not sent, and the user had chosen Discard: leave now.
+      if (mounted && !leaving && _leaveAfterSend) {
+        leaving = true;
+        Navigator.pop(context);
+      }
       if (mounted && !leaving) setState(() => _sending = false);
     }
   }
 
   // Back with typed text: ask first, so a report is never lost by mistake.
   Future<void> _confirmLeave() async {
+    // Discard is already chosen and the screen leaves when the answer comes:
+    // no second question (its dialog would be what gets closed instead).
+    if (_leaveAfterSend) return;
     final discard = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -131,7 +143,12 @@ class _NewReportScreenState extends State<NewReportScreen> {
         ],
       ),
     );
-    if (discard == true && mounted) Navigator.pop(context);
+    if (discard != true || !mounted) return;
+    if (_sending) {
+      _leaveAfterSend = true; // _send() leaves when the answer arrives
+    } else {
+      Navigator.pop(context);
+    }
   }
 
   @override
@@ -169,6 +186,8 @@ class _NewReportScreenState extends State<NewReportScreen> {
                   alignLabelWithHint: true,
                   border: const OutlineInputBorder(),
                   helperText: 'Please do not write names or phone numbers',
+                  // With large text the hint wraps instead of being cut off.
+                  helperMaxLines: 10,
                   counterText: '${codePoints(_descriptionController.text)}/$maxDescription',
                 ),
                 readOnly: _sending, // what is being sent cannot change mid-way
@@ -198,6 +217,9 @@ class _NewReportScreenState extends State<NewReportScreen> {
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 initialValue: _group,
+                // Takes the full width, so with very large text the group name
+                // fits the field instead of overflowing it.
+                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Group',
                   border: OutlineInputBorder(),

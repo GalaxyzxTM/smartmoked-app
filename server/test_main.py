@@ -201,6 +201,35 @@ def test_complaint_wrong_shape(client):  # AC-F2.15: wrong type or huge -> 400
     assert complaint_count() == 0
 
 
+def test_wrong_shape_still_checks_who_first(client):  # 401, then 403, then 400
+    bad_body = report(description=None)
+    assert client.post("/complaints", json=bad_body).status_code == 401
+    staff = auth(client, "triage@smartmoked.test")
+    assert client.post("/complaints", json=bad_body, headers=staff).status_code == 403
+    assert client.post("/complaints", json=bad_body, headers=auth(client)).status_code == 400
+
+
+def test_broken_character_is_invalid_not_error(client):  # AC-F2.15: 400, never 500
+    body = '{"description": "Broken \\ud800 streetlight here", "address": "Herzl 12",' \
+           ' "group": "Not sure", "request_id": "req-1"}'
+    headers = {**auth(client), "Content-Type": "application/json"}
+    response = client.post("/complaints", content=body.encode(), headers=headers)
+    assert response.status_code == 400
+    assert complaint_count() == 0
+
+
+def test_server_trims_like_the_app(client):  # same "at least 10" on both sides
+    # U+001C..U+001F count as spaces for Python's strip() but not for the app's
+    # trim(): the server must not remove them either.
+    headers = auth(client)
+    body = report(description="\x1c" + "streetlit")  # 10 characters for the app
+    assert client.post("/complaints", json=body, headers=headers).status_code == 201
+    # ...while what the app trims is trimmed - here U+FEFF, which Python's plain
+    # strip() would keep.
+    padded = report(description=chr(0xFEFF) + "streetlit", request_id="req-2")
+    assert client.post("/complaints", json=padded, headers=headers).status_code == 400
+
+
 def test_same_request_id_same_ticket(client):  # AC-1.5, AC-F2.7
     headers = auth(client)
     first = client.post("/complaints", json=report(), headers=headers)

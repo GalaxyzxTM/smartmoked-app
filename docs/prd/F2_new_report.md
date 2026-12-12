@@ -184,6 +184,9 @@ Confirmation:
 | User types again after a message | The old message disappears |
 | Back with typed text | "Discard this report?" - Keep writing / Discard |
 | Back while the report is being sent | The question above; if the answer arrives meanwhile, Confirmation replaces both, and Done returns to My Reports |
+| Discard chosen while the report is being sent | A sent report cannot be taken back, so the screen waits for the answer: saved -> Confirmation (the resident is told it was sent); not sent -> the screen closes. Back again while waiting does nothing |
+| Largest system text size | The privacy hint and the group wrap or fit; nothing overflows the screen |
+| A keyboard suggestion replaces a word in a full description | Only the new part is cut to the room left; the end of the report is kept |
 | Back from Confirmation | My Reports; the report is not sent again |
 | Small phone, landscape, or keyboard open | The form scrolls; nothing is cut off |
 | Text in Hebrew, or with emoji | Saved and shown as typed, Hebrew right to left; some emoji count as several characters |
@@ -249,11 +252,12 @@ Open questions: none.
 | AC-4.1 | App `new report shows the emergency notice` | Open New Report |
 | AC-F2.13 | App `valid report opens Confirmation` (warning shown) | Confirmation shows the warning |
 | AC-F2.14 | Server `test_staff_cannot_create_complaint` | - |
-| AC-F2.15 | Server `test_complaint_bad_group`, `test_complaint_bad_request_id`, `test_complaint_long_address`, `test_complaint_wrong_shape` | - |
-| AC-F2.16 | Server `test_complaint_needs_sign_in`, `test_old_token_refused_after_logout` | - |
+| AC-F2.15 | Server `test_complaint_bad_group`, `test_complaint_bad_request_id`, `test_complaint_long_address`, `test_complaint_wrong_shape`, `test_broken_character_is_invalid_not_error`, `test_server_trims_like_the_app` | - |
+| AC-F2.16 | Server `test_complaint_needs_sign_in`, `test_old_token_refused_after_logout`, `test_wrong_shape_still_checks_who_first` | - |
 | FR-13 (per user) | Server `test_request_id_is_per_user` | - |
 | FR-9 (unique) | Server `test_ticket_numbers_increase` | - |
 | FR-F2.2 | Server `test_client_cannot_set_status_or_ticket` | - |
 | NFR-F2.3 | Server `test_same_moment_repeat_gives_one_ticket` | - |
-| NFR-F2.6 | App `new report fits in landscape with the keyboard open` | Rotate, open the keyboard |
-| Section 8 | App `double tap sends one report`, `keyboard Done on Address does not send`; F1 `double tap on success signs in once` | - |
+| NFR-F2.5 | App `screen readers name the fields` | - |
+| NFR-F2.6 | App `new report fits in landscape with the keyboard open`, `privacy hint is not cut at large text` | Rotate, open the keyboard; largest text size |
+| Section 8 | App `double tap sends one report`, `keyboard Done on Address does not send`, `discard while sending, then not sent: closes`, `discard while sending, then saved: Confirmation`, `a replaced word in a full field keeps the end`, `the limit never splits an emoji`; F1 `double tap on success signs in once` | - |
