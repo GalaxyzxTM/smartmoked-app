@@ -10,7 +10,10 @@ import 'work_queue_screen.dart';
 
 // The first screen: email + password; opens the resident or the staff area.
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  // A message to show on arrival, e.g. "Your sign-in has expired ...".
+  final String? message;
+
+  const SignInScreen({super.key, this.message});
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -24,6 +27,12 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _loading = false; // true while waiting for the server: spinner, button locked
   bool _showPassword = false; // the eye button: lets the user check a typo
   String? _error; // the message under the fields, or null for none
+
+  @override
+  void initState() {
+    super.initState();
+    _error = widget.message;
+  }
 
   @override
   void dispose() {
@@ -56,10 +65,14 @@ class _SignInScreenState extends State<SignInScreen> {
       _error = null;
     });
 
+    // Once this screen is being replaced, the button stays locked: during the
+    // slide animation it is still on screen and could be tapped again.
+    var leaving = false;
     try {
       final session = await ApiService.login(email, password);
       // After an await the screen may be gone; only then is context unsafe.
       if (!mounted) return;
+      leaving = true;
       // pushReplacement: the area replaces Sign in, so Back cannot return here.
       Navigator.pushReplacement(
         context,
@@ -75,8 +88,8 @@ class _SignInScreenState extends State<SignInScreen> {
       // Anything unexpected still ends in a message, never a crash.
       if (mounted) setState(() => _error = ApiService.serverError);
     } finally {
-      // Whatever happened, the spinner stops and the button works again.
-      if (mounted) setState(() => _loading = false);
+      // Unless the screen is leaving, the spinner stops and the button works again.
+      if (mounted && !leaving) setState(() => _loading = false);
     }
   }
 
@@ -143,7 +156,10 @@ class _SignInScreenState extends State<SignInScreen> {
                         ? const SizedBox(
                             height: 20,
                             width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              semanticsLabel: 'Signing in',
+                            ),
                           )
                         : const Text('Sign in'),
                   ),

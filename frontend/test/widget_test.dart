@@ -122,6 +122,23 @@ void main() {
     expect(requestCount, 1);
   });
 
+  // Edge case: after a successful sign-in the button stays locked while the
+  // next screen slides in, so a second tap cannot sign in twice.
+  testWidgets('double tap on success signs in once', (WidgetTester tester) async {
+    ApiService.client = fakeServer(200, {'token': 't1', 'role': 'resident', 'department': null});
+    await tester.pumpWidget(const SmartMokedApp());
+
+    await tester.enterText(find.widgetWithText(TextField, 'Email'), 'resident1@smartmoked.test');
+    await tester.enterText(find.widgetWithText(TextField, 'Password'), 'demo1234');
+    final button = find.widgetWithText(FilledButton, 'Sign in');
+    await tester.tap(button);
+    await tester.tap(button, warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(requestCount, 1);
+    expect(find.text('My Reports'), findsOneWidget);
+  });
+
   // Layout: a phone in landscape with the keyboard open (only ~160 px left)
   // must scroll, not overflow. An overflow is an error and fails this test.
   testWidgets('sign in fits in landscape with the keyboard open', (WidgetTester tester) async {
