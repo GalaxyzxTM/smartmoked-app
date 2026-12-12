@@ -1,6 +1,6 @@
 # F1 Sign in and sign out - feature PRD
 
-`F1 Sign in and sign out · v1.0 · Approved · 2026-12-12 · app: SmartMoked · related to: FR-1, FR-2, US-13, NFR-2`
+`F1 Sign in and sign out · v1.1 · Approved · 2026-12-12 · app: SmartMoked · related to: FR-1, FR-2, US-13, NFR-2`
 
 ## 1. Context and problem
 
@@ -45,10 +45,13 @@ feature is the door to the app. Every later feature (new report, my reports, wor
 | ID | Area | Requirement |
 |---|---|---|
 | NFR-F1.1 | Speed | Sign-in answers within 2 seconds when the server is reachable on the same network. |
-| NFR-F1.2 | No server | If the server does not answer within 10 seconds, the user sees the "Cannot connect" message; the app never freezes or closes. |
+| NFR-F1.2 | No server | If the server does not answer within 8 seconds, the user sees the "Cannot connect" message (so always within 10 seconds); the app never freezes or closes. |
 | NFR-F1.3 | Privacy | Passwords are stored on the server only as salted hashes, never as plain text, and never stored in the app. |
+| NFR-F1.6 | Privacy | A wrong email and a wrong password take the same time to answer, so timing does not reveal which emails have accounts. |
+| NFR-F1.7 | Robustness | Email is at most 254 characters and password at most 128; longer input is refused, so no request can make the server do huge work. |
+| NFR-F1.8 | Layout | Sign in fits every screen: on a small phone, in landscape or with the keyboard open, the form scrolls instead of being cut off. |
 | NFR-F1.4 | Privacy | The sign-in pass is kept only while the app is open; closing the app means signing in again. |
-| NFR-F1.5 | Accessibility | The password field hides what is typed; the email field opens the email keyboard. |
+| NFR-F1.5 | Accessibility | The password field hides what is typed, with an eye button to show it; the email field opens the email keyboard and its Next key moves to the password; error messages are read out by screen readers; password managers can fill both fields. |
 
 ## 5. AI behaviour
 
@@ -100,8 +103,8 @@ My Reports / Work Queue (until F3 / F4):
 
 | Field | Entered or shown | Rules |
 |---|---|---|
-| Email | Entered | Required; spaces at the start and end are removed; capital letters do not matter |
-| Password | Entered | Required; hidden while typed |
+| Email | Entered | Required; at most 254 characters; spaces at the start and end are removed; capital letters do not matter |
+| Password | Entered | Required; at most 128 characters; hidden while typed unless the eye button is on |
 | Role | Shown (chooses the area) | Resident or Staff |
 | Department | Shown in the Work Queue title | Staff only, e.g. Triage, Roads |
 
@@ -123,7 +126,13 @@ Demo accounts (invented data, password `demo1234` for all):
 | Server off, or no network | "Cannot connect – check your connection and try again" |
 | Server answers with an error of its own | "Something went wrong – try again" |
 | Email typed with capitals or spaces | Signs in normally |
-| Sign in tapped twice quickly | One request only; the button is locked while waiting |
+| Sign in tapped twice quickly, or Enter and a tap together | One request only; the button is locked while waiting |
+| Only one field filled, or an email of spaces only | "Enter your email and password" |
+| A typo in the hidden password | The eye button shows what was typed |
+| User types again after an error | The old message disappears at once |
+| Email longer than 254 or password longer than 128 characters | Extra characters are not accepted |
+| Small phone, landscape, or keyboard open | The form scrolls; nothing is cut off |
+| Staff account without a department | The title shows "Work Queue" |
 | Sign out with the server off | Sign in opens anyway |
 | Back button after sign out | Does not return to the signed-in area |
 | Server restarted while signed in | The old sign-in is no longer valid; the user signs in again |
@@ -156,8 +165,8 @@ Open questions: none.
 
 | File | What | FR |
 |---|---|---|
-| `database.py` | Opens the SQLite file; creates the `users` table; adds the 4 demo accounts on first start; hashes passwords (PBKDF2-SHA256, random salt per user); finds a user by email | FR-1, FR-F1.4, NFR-F1.3 |
-| `main.py` | `POST /login` (email, password) -> 200 with token, role, department, or 401 "Email or password is incorrect"; `POST /logout` (header `Authorization: Bearer <token>`) removes the token; tokens kept in memory; CORS on so the web version can call it | FR-1, FR-2, FR-F1.3 |
+| `database.py` | Opens the SQLite file (always next to `database.py`); creates the `users` table; adds the 4 demo accounts on first start; hashes passwords (PBKDF2-SHA256, random salt per user); finds a user by email, hashing a dummy password when the email is unknown | FR-1, FR-F1.4, NFR-F1.3, NFR-F1.6 |
+| `main.py` | `POST /login` (email up to 254, password up to 128) -> 200 with token, role, department, or 401 "Email or password is incorrect", or 422 for over-long input; `POST /logout` (header `Authorization: Bearer <token>`, any capitals) removes the token; tokens kept in memory; CORS on so the web version can call it | FR-1, FR-2, FR-F1.3, NFR-F1.7 |
 | `test_main.py` | Tests listed below; each test uses its own temporary database file | - |
 
 **App** (`frontend/lib/`, Flutter):
@@ -166,8 +175,8 @@ Open questions: none.
 |---|---|---|
 | `config.dart` | The server address, in one place (`10.0.2.2` on Android, `localhost` on web) | - |
 | `models/session.dart` | `Session` (token, role, department) with `fromJson` | FR-1 |
-| `services/api_service.dart` | All HTTP calls: `login`, `logout`; 10 s timeout; turns failures into the messages of section 8 | FR-1, FR-2, FR-F1.3, NFR-F1.2 |
-| `screens/sign_in_screen.dart` | The form, the empty-field check, the spinner, the messages; opens the right area with `pushReplacement`; `signOut()` shared by both areas (does not wait for the server) | FR-1, FR-2, FR-F1.3 |
+| `services/api_service.dart` | All HTTP calls through one replaceable client (tests use a fake): `login`, `logout`; 8 s timeout; turns every failure into a message of section 8 | FR-1, FR-2, FR-F1.3, NFR-F1.2 |
+| `screens/sign_in_screen.dart` | The scrollable form, input limits, keyboard Next/Done, eye button, the empty-field check, one request at a time, the spinner (always stopped), messages that clear when typing; opens the right area with `pushReplacement`; `signOut()` shared by both areas (does not wait for the server) | FR-1, FR-2, FR-F1.3, NFR-F1.5, NFR-F1.8 |
 | `screens/my_reports_screen.dart` | Resident area placeholder + Sign out | FR-2 |
 | `screens/work_queue_screen.dart` | Staff area placeholder with the department in the title + Sign out | FR-2 |
 | `main.dart` | The app starts on Sign in | FR-1 |
@@ -179,11 +188,15 @@ New package: `http` (app side).
 
 | AC | Automatic test | Manual check on the running app |
 |---|---|---|
-| AC-13.1 | `test_login_resident` (role resident) | Sign in as `resident1` -> My Reports |
-| AC-13.1b | `test_login_staff` (role staff, department Triage) | Sign in as `triage` -> "Work Queue – Triage" |
-| AC-13.2 | `test_login_wrong_password`, `test_login_unknown_email` (same 401 message) | Wrong password, then unknown email: same message |
-| AC-13.3 | - | Server stopped -> message within 10 s |
-| AC-13.4 | Widget test `empty fields show a message` | Tap Sign in with empty fields |
-| AC-13.5 | `test_logout_ends_token` | Sign out; Back does not return |
+| AC-13.1 | Server `test_login_resident`; app `resident opens My Reports` | Sign in as `resident1` -> My Reports |
+| AC-13.1b | Server `test_login_staff`; app `staff open Work Queue with the department` | Sign in as `triage` -> "Work Queue – Triage" |
+| AC-13.2 | Server `test_login_wrong_password`, `test_login_unknown_email`; app `wrong details show the shared message` | Wrong password, then unknown email: same message |
+| AC-13.3 | App `no server shows Cannot connect` | Server stopped -> message within 10 s |
+| AC-13.4 | App `empty fields show a message`, `one empty field shows a message` (no request sent) | Tap Sign in with empty fields |
+| AC-13.5 | Server `test_logout_ends_token`, `test_logout_accepts_any_capitals`; a request with the old token is refused - tested from F2 on, the first feature whose requests need a token | Sign out; Back does not return |
 | AC-13.6 | - | Stop the server while signed in; Sign out still opens Sign in |
 | NFR-F1.3 | `test_passwords_stored_hashed` | - |
+| NFR-F1.6 | `test_unknown_email_still_hashes` | - |
+| NFR-F1.7 | `test_login_too_long_password` | - |
+| NFR-F1.8 | App `sign in fits in landscape with the keyboard open` | Rotate the emulator, open the keyboard |
+| Section 8 | App `double submit sends one request`, `typing clears the old message`; server `test_db_path_is_next_to_the_code` | - |
