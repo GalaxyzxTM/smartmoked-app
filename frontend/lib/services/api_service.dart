@@ -15,8 +15,13 @@ class ApiException implements Exception {
 // The only class that talks to the server. Screens call these methods and
 // never build URLs or read status codes themselves.
 class ApiService {
-  // A dead network ends in a message after 10 s, not an endless spinner.
-  static const Duration _timeout = Duration(seconds: 10);
+  // The HTTP client every request goes through. Tests replace it with a fake
+  // (MockClient from package:http/testing.dart) so no real server is needed.
+  static http.Client client = http.Client();
+
+  // A dead network ends in a message after 8 s, not an endless spinner
+  // (8 s, so the "within 10 seconds" promise in the PRD always holds).
+  static const Duration _timeout = Duration(seconds: 8);
 
   static const String cannotConnect = 'Cannot connect – check your connection and try again';
   static const String wrongDetails = 'Email or password is incorrect';
@@ -26,7 +31,7 @@ class ApiService {
   static Future<Session> login(String email, String password) async {
     final http.Response response;
     try {
-      response = await http
+      response = await client
           .post(
             Uri.parse('$serverUrl/login'),
             // Tells the server the body is JSON (without it FastAPI answers 422).
@@ -34,10 +39,9 @@ class ApiService {
             body: jsonEncode({'email': email, 'password': password}),
           )
           .timeout(_timeout);
-    } on TimeoutException {
-      throw const ApiException(cannotConnect);
-    } on http.ClientException {
-      // No network, server off, wrong address: the request never got an answer.
+    } catch (_) {
+      // No answer at all - timeout, no network, server off, wrong address,
+      // or any other failure on the way: the request never got a reply.
       throw const ApiException(cannotConnect);
     }
 
@@ -60,7 +64,7 @@ class ApiService {
   // purpose - signing out in the app must work even with the server off.
   static Future<void> logout(String token) async {
     try {
-      await http
+      await client
           .post(
             Uri.parse('$serverUrl/logout'),
             headers: {'Authorization': 'Bearer $token'},

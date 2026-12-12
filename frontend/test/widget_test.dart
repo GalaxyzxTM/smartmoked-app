@@ -1,10 +1,39 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:smartmoked/main.dart';
+import 'package:smartmoked/services/api_service.dart';
+
+// A fake server: answers /login with the given status and JSON body,
+// and counts how many requests arrived.
+int requestCount = 0;
+
+MockClient fakeServer(int status, Map<String, dynamic> body) {
+  return MockClient((request) async {
+    requestCount++;
+    return http.Response(jsonEncode(body), status);
+  });
+}
+
+// Types into the two fields and taps Sign in.
+Future<void> signIn(WidgetTester tester, String email, String password) async {
+  await tester.enterText(find.widgetWithText(TextField, 'Email'), email);
+  await tester.enterText(find.widgetWithText(TextField, 'Password'), password);
+  final button = find.widgetWithText(FilledButton, 'Sign in');
+  // Scroll to it, as a user would on a small screen, and tap at once (a later
+  // frame would scroll back to the text cursor of the focused field).
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle(); // wait for the request and the screen change
+}
 
 void main() {
-  // Builds the whole app off-screen and checks it opens on Sign in.
+  setUp(() => requestCount = 0);
+
   testWidgets('app starts on the Sign in screen', (WidgetTester tester) async {
     await tester.pumpWidget(const SmartMokedApp());
 
@@ -15,11 +44,110 @@ void main() {
 
   // AC-13.4: an empty form shows a message and sends nothing to the server.
   testWidgets('empty fields show a message', (WidgetTester tester) async {
+    ApiService.client = fakeServer(200, {});
     await tester.pumpWidget(const SmartMokedApp());
 
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pump(); // rebuild after setState
 
     expect(find.text('Enter your email and password'), findsOneWidget);
+    expect(requestCount, 0);
+  });
+
+  // AC-13.4: one empty field, or an email of spaces only, is also refused.
+  testWidgets('one empty field shows a message', (WidgetTester tester) async {
+    ApiService.client = fakeServer(200, {});
+    await tester.pumpWidget(const SmartMokedApp());
+
+    await signIn(tester, '   ', 'demo1234');
+
+    expect(find.text('Enter your email and password'), findsOneWidget);
+    expect(requestCount, 0);
+  });
+
+  // AC-13.1: a resident lands in My Reports.
+  testWidgets('resident opens My Reports', (WidgetTester tester) async {
+    ApiService.client = fakeServer(200, {'token': 't1', 'role': 'resident', 'department': null});
+    await tester.pumpWidget(const SmartMokedApp());
+
+    await signIn(tester, 'resident1@smartmoked.test', 'demo1234');
+
+    expect(find.text('My Reports'), findsOneWidget);
+  });
+
+  // AC-13.1b: staff land in Work Queue with their department in the title.
+  testWidgets('staff open Work Queue with the department', (WidgetTester tester) async {
+    ApiService.client = fakeServer(200, {'token': 't2', 'role': 'staff', 'department': 'Triage'});
+    await tester.pumpWidget(const SmartMokedApp());
+
+    await signIn(tester, 'triage@smartmoked.test', 'demo1234');
+
+    expect(find.text('Work Queue – Triage'), findsOneWidget);
+  });
+
+  // AC-13.2: a 401 from the server shows the shared message and stays on Sign in.
+  testWidgets('wrong details show the shared message', (WidgetTester tester) async {
+    ApiService.client = fakeServer(401, {'detail': 'Email or password is incorrect'});
+    await tester.pumpWidget(const SmartMokedApp());
+
+    await signIn(tester, 'resident1@smartmoked.test', 'wrong');
+
+    expect(find.text('Email or password is incorrect'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+  });
+
+  // AC-13.3: no answer from the server shows "Cannot connect" and no crash.
+  testWidgets('no server shows Cannot connect', (WidgetTester tester) async {
+    ApiService.client = MockClient((request) async {
+      throw http.ClientException('Connection refused');
+    });
+    await tester.pumpWidget(const SmartMokedApp());
+
+    await signIn(tester, 'resident1@smartmoked.test', 'demo1234');
+
+    expect(find.text(ApiService.cannotConnect), findsOneWidget);
+  });
+
+  // Edge case: Enter on the password field and a tap together send one request.
+  testWidgets('double submit sends one request', (WidgetTester tester) async {
+    ApiService.client = fakeServer(401, {});
+    await tester.pumpWidget(const SmartMokedApp());
+
+    await tester.enterText(find.widgetWithText(TextField, 'Email'), 'a@b.test');
+    await tester.enterText(find.widgetWithText(TextField, 'Password'), 'x');
+    await tester.testTextInput.receiveAction(TextInputAction.done); // Enter
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in')); // tap, same frame
+    await tester.pumpAndSettle();
+
+    expect(requestCount, 1);
+  });
+
+  // Layout: a phone in landscape with the keyboard open (only ~160 px left)
+  // must scroll, not overflow. An overflow is an error and fails this test.
+  testWidgets('sign in fits in landscape with the keyboard open', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 400);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 240); // the keyboard
+    addTearDown(tester.view.reset);
+    ApiService.client = fakeServer(401, {});
+
+    await tester.pumpWidget(const SmartMokedApp());
+    await signIn(tester, 'resident1@smartmoked.test', 'wrong'); // error line too
+
+    expect(tester.takeException(), isNull);
+    expect(requestCount, 1); // the button was reachable and really tapped
+  });
+
+  // Human-type fix: typing again clears an old message.
+  testWidgets('typing clears the old message', (WidgetTester tester) async {
+    ApiService.client = fakeServer(401, {});
+    await tester.pumpWidget(const SmartMokedApp());
+
+    await signIn(tester, 'resident1@smartmoked.test', 'wrong');
+    expect(find.text('Email or password is incorrect'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Password'), 'demo');
+    await tester.pump();
+    expect(find.text('Email or password is incorrect'), findsNothing);
   });
 }

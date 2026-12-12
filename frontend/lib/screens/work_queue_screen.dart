@@ -14,7 +14,10 @@ class WorkQueueScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Work Queue – ${session.department}'),
+        // A staff account without a department shows the plain title, never "null".
+        title: Text(
+          session.department == null ? 'Work Queue' : 'Work Queue – ${session.department}',
+        ),
         actions: [
           TextButton(
             onPressed: () => signOut(context, session),

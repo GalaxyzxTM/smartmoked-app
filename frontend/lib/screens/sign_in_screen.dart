@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/session.dart';
 import '../services/api_service.dart';
@@ -21,6 +22,7 @@ class _SignInScreenState extends State<SignInScreen> {
   final _passwordController = TextEditingController();
 
   bool _loading = false; // true while waiting for the server: spinner, button locked
+  bool _showPassword = false; // the eye button: lets the user check a typo
   String? _error; // the message under the fields, or null for none
 
   @override
@@ -31,7 +33,15 @@ class _SignInScreenState extends State<SignInScreen> {
     super.dispose();
   }
 
+  // Typing again means the user is fixing something: the old message goes.
+  void _clearError(String _) {
+    if (_error != null) setState(() => _error = null);
+  }
+
   Future<void> _signIn() async {
+    // A second call while one is running (Enter + tap together) does nothing.
+    if (_loading) return;
+
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
@@ -60,11 +70,13 @@ class _SignInScreenState extends State<SignInScreen> {
         ),
       );
     } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _loading = false;
-      });
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      // Anything unexpected still ends in a message, never a crash.
+      if (mounted) setState(() => _error = ApiService.serverError);
+    } finally {
+      // Whatever happened, the spinner stops and the button works again.
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -72,47 +84,73 @@ class _SignInScreenState extends State<SignInScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('SmartMoked')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            TextField(
-              controller: _emailController,
-              decoration: const InputDecoration(labelText: 'Email'),
-              keyboardType: TextInputType.emailAddress, // the keyboard with "@"
-              autocorrect: false,
+      // Center + SingleChildScrollView: on a small screen, in landscape or with
+      // the keyboard open, the form scrolls instead of overflowing.
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          // AutofillGroup: lets a password manager fill both fields together.
+          child: AutofillGroup(
+            child: Column(
+              children: [
+                TextField(
+                  controller: _emailController,
+                  decoration: const InputDecoration(labelText: 'Email'),
+                  keyboardType: TextInputType.emailAddress, // the keyboard with "@"
+                  textInputAction: TextInputAction.next, // keyboard key moves to Password
+                  autofillHints: const [AutofillHints.email],
+                  autocorrect: false,
+                  // 254 = the longest valid email; the server refuses longer.
+                  inputFormatters: [LengthLimitingTextInputFormatter(254)],
+                  onChanged: _clearError,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _passwordController,
+                  decoration: InputDecoration(
+                    labelText: 'Password',
+                    suffixIcon: IconButton(
+                      icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
+                      tooltip: _showPassword ? 'Hide password' : 'Show password',
+                      onPressed: () => setState(() => _showPassword = !_showPassword),
+                    ),
+                  ),
+                  obscureText: !_showPassword, // hidden unless the eye is on
+                  textInputAction: TextInputAction.done, // keyboard key signs in
+                  autofillHints: const [AutofillHints.password],
+                  inputFormatters: [LengthLimitingTextInputFormatter(128)],
+                  onChanged: _clearError,
+                  onSubmitted: (_) => _signIn(),
+                ),
+                const SizedBox(height: 16),
+                if (_error != null)
+                  // liveRegion: screen readers read the message out when it appears.
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    // onPressed null = button disabled: no second request while waiting.
+                    onPressed: _loading ? null : _signIn,
+                    child: _loading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Sign in'),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _passwordController,
-              decoration: const InputDecoration(labelText: 'Password'),
-              obscureText: true, // hides what is typed
-              onSubmitted: (_) => _loading ? null : _signIn(),
-            ),
-            const SizedBox(height: 16),
-            if (_error != null)
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-                textAlign: TextAlign.center,
-              ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                // onPressed null = button disabled: no second request while waiting.
-                onPressed: _loading ? null : _signIn,
-                child: _loading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Sign in'),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -122,7 +160,7 @@ class _SignInScreenState extends State<SignInScreen> {
 // Shared by both areas: tell the server (without waiting for it) and go back
 // to Sign in at once, so signing out works even when the server is off.
 void signOut(BuildContext context, Session session) {
-  // unawaited: start the request but do not wait up to 10 s for an answer.
+  // unawaited: start the request but do not wait for an answer.
   unawaited(ApiService.logout(session.token));
   Navigator.pushReplacement(
     context,
