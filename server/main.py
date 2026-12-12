@@ -8,8 +8,11 @@ Run: uvicorn main:app --reload   (then open http://127.0.0.1:8000/docs)
 import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import database
@@ -44,6 +47,28 @@ class LoginRequest(BaseModel):
     # valid email address).
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)
+
+
+class ComplaintRequest(BaseModel):
+    # Missing text fields arrive as "" so that check_complaint answers them
+    # with a clear 400 message. Any extra field (a ticket, a status) is ignored:
+    # those are set by the server only. The max_length values are a first,
+    # generous stop for huge bodies (spaces around the text still fit);
+    # check_complaint applies the exact rules.
+    description: str = Field(default="", max_length=4000)
+    address: str = Field(default="", max_length=1000)
+    group: str = Field(default="Not sure", max_length=50)
+    request_id: str = Field(default="", max_length=64)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # A report in the wrong shape (not JSON, a number instead of text, far too
+    # long) is an invalid report: 400, like every other broken rule. Other
+    # endpoints keep FastAPI's usual 422.
+    if request.url.path == "/complaints":
+        return JSONResponse(status_code=400, content={"detail": "Invalid report"})
+    return await request_validation_exception_handler(request, exc)
 
 
 def bearer_token(authorization):
@@ -87,3 +112,50 @@ def logout(authorization: str | None = Header(default=None)):
     if token:
         tokens.pop(token, None)
     return {"status": "signed out"}
+
+
+def current_user(authorization):
+    """Return the signed-in user for this request, or answer 401."""
+    user_id = tokens.get(bearer_token(authorization))
+    user = database.find_user_by_id(user_id) if user_id is not None else None
+    if user is None:
+        raise HTTPException(status_code=401, detail="Please sign in again")
+    return user
+
+
+def check_complaint(body):
+    """Apply the data rules of the F2 PRD (section 7); answer 400 if one fails.
+
+    Python's len() counts Unicode code points - the app counts the same way,
+    so both sides agree on what "1000 characters" means.
+    """
+    description = body.description.strip()
+    address = body.address.strip()
+    if not 10 <= len(description) <= 1000:
+        raise HTTPException(400, "Please describe the problem in 10 to 1000 characters")
+    if not 5 <= len(address) <= 200:
+        raise HTTPException(400, "Add an address of 5 to 200 characters")
+    if body.group not in database.GROUPS:
+        raise HTTPException(400, "Unknown group")
+    if not 1 <= len(body.request_id) <= 64:
+        raise HTTPException(400, "Invalid request id")
+    return description, address
+
+
+@app.post("/complaints")
+def create_complaint(
+    body: ComplaintRequest,
+    response: Response,
+    authorization: str | None = Header(default=None),
+):
+    user = current_user(authorization)
+    if user["role"] != "resident":
+        raise HTTPException(status_code=403, detail="Only residents can send reports")
+    description, address = check_complaint(body)
+    ticket, is_new = database.create_complaint(
+        user["id"], description, address, body.group, body.request_id
+    )
+    # 201 = a new complaint was created; 200 = this report was already saved
+    # (a repeat), and its first ticket is returned.
+    response.status_code = 201 if is_new else 200
+    return {"ticket": ticket, "status": database.FIRST_STATUS}

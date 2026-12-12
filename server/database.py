@@ -11,6 +11,7 @@ import os
 import secrets
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
 # Where the database file lives: always next to this file, whichever folder the
 # server is started from. Tests point this at a temporary file.
@@ -27,6 +28,12 @@ DEMO_USERS = [
     ("triage@smartmoked.test", "demo1234", "staff", "Triage"),
     ("roads@smartmoked.test", "demo1234", "staff", "Roads"),
 ]
+
+# The broad groups a resident may choose for a report ("Not sure" = default).
+GROUPS = ("Not sure", "Infrastructure", "Environment", "Safety hazard")
+
+# Every new report starts here; staff move it on in later features.
+FIRST_STATUS = "In triage"
 
 # Used to hash the typed password even when the email is unknown, so a wrong
 # email takes as long as a wrong password (see check_login).
@@ -69,6 +76,19 @@ def init_db():
                    department    TEXT                -- staff only, e.g. 'Triage'
                )"""
         )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS complaints (
+                   id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                   user_id     INTEGER NOT NULL REFERENCES users(id),
+                   description TEXT NOT NULL,
+                   address     TEXT NOT NULL,
+                   group_name  TEXT NOT NULL,
+                   status      TEXT NOT NULL,
+                   created_at  TEXT NOT NULL,      -- UTC, ISO 8601
+                   request_id  TEXT NOT NULL,      -- made by the app, one per report
+                   UNIQUE (user_id, request_id)    -- a repeat cannot become a 2nd row
+               )"""
+        )
         count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         if count == 0:
             for email, password, role, department in DEMO_USERS:
@@ -100,3 +120,40 @@ def check_login(email, password):
     if not hmac.compare_digest(typed_hash, user["password_hash"]):
         return None
     return user
+
+
+def find_user_by_id(user_id):
+    """Return the user's row, or None if there is no such user."""
+    with connect() as conn:
+        return conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+
+
+def ticket_for(complaint_id):
+    # The ticket number is derived from the row id, so it is unique and is
+    # never reused: AUTOINCREMENT never hands out an old id again.
+    return f"SM-{1000 + complaint_id}"
+
+
+def create_complaint(user_id, description, address, group_name, request_id):
+    """Save a complaint and return (ticket, is_new).
+
+    The same user sending the same request_id again (a double tap, or a retry
+    after a lost answer) gets the first ticket back and no second row.
+    """
+    created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with connect() as conn:
+        # ON CONFLICT DO NOTHING lets the database itself refuse the repeat in
+        # one step, so two copies arriving at the same moment still make one row.
+        cursor = conn.execute(
+            "INSERT INTO complaints (user_id, description, address, group_name,"
+            " status, created_at, request_id) VALUES (?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (user_id, request_id) DO NOTHING",
+            (user_id, description, address, group_name, FIRST_STATUS, created_at,
+             request_id),
+        )
+        is_new = cursor.rowcount == 1
+        row = conn.execute(
+            "SELECT id FROM complaints WHERE user_id = ? AND request_id = ?",
+            (user_id, request_id),
+        ).fetchone()
+    return ticket_for(row["id"]), is_new
