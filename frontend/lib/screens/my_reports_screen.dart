@@ -263,6 +263,9 @@ class _ReportRow extends StatelessWidget {
       button: true,
       label: '${report.ticket}, ${report.status}, last change $lastChange, ${report.description}',
       excludeSemantics: true,
+      // excludeSemantics also hides the InkWell's tap from screen readers,
+      // so the row's own semantics carry it.
+      onTap: onTap,
       child: InkWell(
         onTap: onTap,
         child: Padding(

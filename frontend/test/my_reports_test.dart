@@ -113,6 +113,23 @@ void main() {
     expect(find.text('No notes from staff yet'), findsNothing);
   });
 
+  // Screen reader: a row is one button, and its tap action opens the details.
+  testWidgets('screen reader can open a row', (WidgetTester tester) async {
+    final handle = tester.ensureSemantics();
+    ApiService.client = fakeServer([() => json([row('SM-1001', streetlight)])]);
+    await openMyReports(tester);
+
+    final rowLabel = RegExp(r'^SM-1001, In triage');
+    expect(tester.getSemantics(find.bySemanticsLabel(rowLabel)),
+        isSemantics(isButton: true, hasTapAction: true));
+    // A screen reader's double tap: the semantics tap action, not a touch.
+    tester.semantics.tap(find.semantics.byLabel(rowLabel));
+    await tester.pumpAndSettle();
+
+    expect(find.text('What you wrote'), findsOneWidget);
+    handle.dispose();
+  });
+
   // AC-F3.5, AC-F3.6: details show every field; unset ones say so; Back.
   testWidgets('tapping a row opens the details', (WidgetTester tester) async {
     ApiService.client = fakeServer([() => json([row('SM-1001', streetlight)])]);
