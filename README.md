@@ -49,6 +49,25 @@ flutter run
 
 Pick the Android emulator or a browser when asked.
 
+## Demo accounts
+
+The server creates these on its first start (invented demo data; password `demo1234` for all):
+
+| Email | Role | Opens |
+|---|---|---|
+| `resident1@smartmoked.test` | Resident | My Reports |
+| `resident2@smartmoked.test` | Resident | My Reports |
+| `triage@smartmoked.test` | Staff, Triage | Work Queue – Triage |
+| `roads@smartmoked.test` | Staff, Roads | Work Queue – Roads |
+
+The data lives in `server/smartmoked.db` (created automatically, not in Git). Delete that file to start fresh.
+
+## Features
+
+| Feature | PRD |
+|---|---|
+| F1 Sign in and sign out | [docs/prd/F1_sign_in.md](docs/prd/F1_sign_in.md) |
+
 ## Tests
 
 ```
