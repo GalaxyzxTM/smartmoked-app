@@ -45,6 +45,7 @@ class ApiService {
   static const String cannotLoadReports = 'Cannot load your reports – check your connection';
   static const String cannotLoadReport = 'Cannot load this report – check your connection';
   static const String reportNotFound = 'This report was not found';
+  static const String cannotLoadQueue = 'Cannot load the queue – check your connection';
 
   // GET with the token; turns every failure into the right exception.
   // Returns the decoded JSON of a 200 answer.
@@ -81,6 +82,18 @@ class ApiService {
     final json = await _get('/complaints/${Uri.encodeComponent(ticket)}', token, cannotLoadReport);
     try {
       return ReportDetails.fromJson(json as Map<String, dynamic>);
+    } catch (_) {
+      throw const ApiException(serverError);
+    }
+  }
+
+  // GET /queue -> the staff member's department queue, oldest first.
+  static Future<List<QueueItem>> listQueue(String token) async {
+    final json = await _get('/queue', token, cannotLoadQueue);
+    try {
+      return [
+        for (final row in json as List<dynamic>) QueueItem.fromJson(row as Map<String, dynamic>),
+      ];
     } catch (_) {
       throw const ApiException(serverError);
     }

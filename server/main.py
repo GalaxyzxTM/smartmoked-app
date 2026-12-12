@@ -143,6 +143,14 @@ def current_resident(authorization):
     return user
 
 
+def current_staff(authorization):
+    """The signed-in user if they are staff: 401 first, then 403."""
+    user = current_user(authorization)
+    if user["role"] != "staff":
+        raise HTTPException(status_code=403, detail="Only staff can do this")
+    return user
+
+
 # The characters the app's trim() removes (Dart's list), written as numbers so
 # they stay visible. Python's plain strip() removes a few more, which would let
 # the app accept a report the server then refuses; with one list both agree.
@@ -219,3 +227,10 @@ def get_complaint(ticket: str, authorization: str | None = Header(default=None))
         # guessing numbers reveals nothing (AC-F3.10).
         raise HTTPException(status_code=404, detail="Report not found")
     return complaint
+
+
+@app.get("/queue")
+def work_queue(authorization: str | None = Header(default=None)):
+    # The signed-in staff member's department queue, oldest first (FR-4, FR-20, FR-24).
+    user = current_staff(authorization)
+    return database.list_queue(user["department"])

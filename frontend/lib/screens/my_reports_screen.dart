@@ -5,6 +5,7 @@ import '../models/session.dart';
 import '../navigation.dart';
 import '../services/api_service.dart';
 import '../utils/format.dart';
+import '../widgets/load_states.dart';
 import 'new_report_screen.dart';
 import 'report_details_screen.dart';
 import 'sign_in_screen.dart';
@@ -141,8 +142,16 @@ class _MyReportsScreenState extends State<MyReportsScreen> with RouteAware {
               )
             : null,
       ),
-      // Pull down to reload - in every state, also empty or failed.
-      body: RefreshIndicator(onRefresh: _load, child: _body()),
+      body: Column(
+        children: [
+          // A failed refresh keeps the list, saying since when it is not
+          // current; pinned above the list, so it is seen even when scrolled.
+          if (_error != null && _reports != null)
+            StaleBanner(what: 'your reports', loadedAt: _loadedAt!, onRetry: _load),
+          // Pull down to reload - in every state, also empty or failed.
+          Expanded(child: RefreshIndicator(onRefresh: _load, child: _body())),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openNewReport,
         icon: const Icon(Icons.add),
@@ -167,7 +176,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> with RouteAware {
     if (reports == null) {
       return ListView(physics: physics, padding: const EdgeInsets.all(24), children: [
         const SizedBox(height: 80),
-        _Message(text: _error!, onRetry: _load),
+        LoadMessage(text: _error!, onRetry: _load),
       ]);
     }
     if (reports.isEmpty && _error == null) {
@@ -181,8 +190,6 @@ class _MyReportsScreenState extends State<MyReportsScreen> with RouteAware {
       // Room at the bottom so the "New report" button never hides the last row.
       padding: const EdgeInsets.only(bottom: 88),
       children: [
-        // A failed refresh keeps the list, saying since when it is not current.
-        if (_error != null) _StaleBanner(loadedAt: _loadedAt!, onRetry: _load),
         // Empty, and a refresh failed: the banner and still "No reports yet".
         if (reports.isEmpty)
           const Padding(
@@ -194,70 +201,6 @@ class _MyReportsScreenState extends State<MyReportsScreen> with RouteAware {
           const Divider(height: 1),
         ],
       ],
-    );
-  }
-}
-
-// A message with a Try again button.
-class _Message extends StatelessWidget {
-  final String text;
-  final VoidCallback onRetry;
-
-  const _Message({required this.text, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ),
-        const SizedBox(height: 16),
-        FilledButton(onPressed: onRetry, child: const Text('Try again')),
-      ],
-    );
-  }
-}
-
-// "Could not refresh – showing your reports as of 15:59  [Try again]"
-class _StaleBanner extends StatelessWidget {
-  final DateTime loadedAt;
-  final VoidCallback onRetry;
-
-  const _StaleBanner({required this.loadedAt, required this.onRetry});
-
-  // "15:59" today; the full date otherwise (an app left open overnight).
-  static String _asOf(DateTime time) {
-    final now = DateTime.now();
-    final sameDay = time.year == now.year && time.month == now.month && time.day == now.day;
-    return sameDay ? formatClock(time) : formatTime(time);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      color: colors.errorContainer,
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                'Could not refresh – showing your reports as of ${_asOf(loadedAt)}',
-                style: TextStyle(color: colors.onErrorContainer),
-              ),
-            ),
-          ),
-          TextButton(onPressed: onRetry, child: const Text('Try again')),
-        ],
-      ),
     );
   }
 }

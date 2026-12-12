@@ -464,6 +464,138 @@ def test_old_database_gets_updated_at(tmp_path, monkeypatch):  # FR-F3.5, migrat
     assert row["updated_at"] == "2026-12-12T13:59:00+00:00"
 
 
+# ---- F4: Work Queue -------------------------------------------------------
+
+TRIAGE = "triage@smartmoked.test"
+ROADS = "roads@smartmoked.test"
+
+
+def queue(client, email):
+    return client.get("/queue", headers=auth(client, email))
+
+
+def test_triage_queue_oldest_first(client):  # AC-F4.1, FR-20
+    send(client, auth(client), 2)
+    response = queue(client, TRIAGE)
+    assert response.status_code == 200
+    items = response.json()
+    assert [i["ticket"] for i in items] == ["SM-1001", "SM-1002"]
+    first = items[0]
+    assert first["status"] == "In triage"
+    assert first["description"] == STREETLIGHT
+    assert first["address"] == "Herzl 12"
+    assert first["group"] == "Not sure"
+    assert first["created_at"]
+
+
+def test_triage_queue_has_every_resident(client):  # AC-F4.2
+    send(client, auth(client))
+    send(client, auth(client, "resident2@smartmoked.test"))
+    assert [i["ticket"] for i in queue(client, TRIAGE).json()] == ["SM-1001", "SM-1002"]
+
+
+def test_department_queue_routed_and_in_progress(client):  # AC-F4.3, FR-4, FR-24
+    send(client, auth(client), 5)
+    with database.connect() as conn:
+        # 1 stays In triage; 2 Routed to Roads; 3 In progress with Roads;
+        # 4 Routed to another department; 5 Resolved by Roads.
+        for complaint_id, status, department in ((2, "Routed", "Roads"),
+                                                 (3, "In progress", "Roads"),
+                                                 (4, "Routed", "Water"),
+                                                 (5, "Resolved", "Roads")):
+            conn.execute("UPDATE complaints SET status = ?, department = ? WHERE id = ?",
+                         (status, department, complaint_id))
+    roads = queue(client, ROADS).json()
+    assert [(i["ticket"], i["status"]) for i in roads] == [("SM-1002", "Routed"),
+                                                           ("SM-1003", "In progress")]
+    # Triage now sees only the one still In triage.
+    assert [i["ticket"] for i in queue(client, TRIAGE).json()] == ["SM-1001"]
+    # The resident's details show the department once routed.
+    details = client.get("/complaints/SM-1002", headers=auth(client)).json()
+    assert details["department"] == "Roads"
+
+
+def test_department_queue_empty_until_routed(client):  # AC-F4.4
+    send(client, auth(client), 2)
+    response = queue(client, ROADS)
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_staff_without_department_gets_empty_queue(client):  # edge case, section 8
+    send(client, auth(client))
+    with database.connect() as conn:
+        conn.execute("UPDATE users SET department = NULL WHERE email = ?", (ROADS,))
+    response = queue(client, ROADS)
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_queue_has_no_sender_fields(client):  # AC-F4.10, NFR-F4.3
+    send(client, auth(client))
+    item = queue(client, TRIAGE).json()[0]
+    assert set(item) == {"ticket", "status", "description", "address", "group", "created_at"}
+
+
+def test_queue_text_is_cut_to_200(client):  # NFR-F4.1
+    send(client, auth(client), description="a" * 900)
+    assert len(queue(client, TRIAGE).json()[0]["description"]) == 200
+
+
+def test_resident_cannot_read_queue(client):  # AC-F4.8
+    response = client.get("/queue", headers=auth(client))
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Only staff can do this"
+
+
+def test_queue_needs_sign_in(client):  # AC-F4.9
+    headers = auth(client, TRIAGE)
+    client.post("/logout", headers=headers)
+    assert client.get("/queue").status_code == 401
+    assert client.get("/queue", headers=headers).status_code == 401
+    assert client.get("/queue", headers={"Authorization": "Bearer nope"}).status_code == 401
+
+
+def test_old_database_gets_department(tmp_path, monkeypatch):  # FR-F4.5, migration
+    # A database file as F3 left it: complaints without department, one report.
+    path = str(tmp_path / "old.db")
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE complaints (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,"
+        " description TEXT NOT NULL, address TEXT NOT NULL, group_name TEXT NOT NULL,"
+        " status TEXT NOT NULL, created_at TEXT NOT NULL, request_id TEXT NOT NULL,"
+        " updated_at TEXT, UNIQUE (user_id, request_id))"
+    )
+    old.execute(
+        "INSERT INTO complaints (user_id, description, address, group_name, status, created_at,"
+        " request_id, updated_at) VALUES (1, ?, 'Herzl 12', 'Not sure', 'In triage',"
+        " '2026-12-12T13:59:00+00:00', 'x', '2026-12-12T13:59:00+00:00')",
+        (STREETLIGHT,),
+    )
+    old.commit()
+    old.close()
+
+    monkeypatch.setattr(database, "DB_PATH", path)
+    database.init_db()
+    database.init_db()  # a second start must not fail either
+    with database.connect() as conn:
+        row = conn.execute("SELECT description, department FROM complaints").fetchone()
+    assert row["description"] == STREETLIGHT
+    assert row["department"] is None
+    assert [i["ticket"] for i in database.list_queue("Triage")] == ["SM-1001"]
+
+
+def test_queue_200_is_fast(client):  # NFR-F4.1
+    user_id = database.check_login("resident1@smartmoked.test", "demo1234")["id"]
+    for i in range(200):
+        database.create_complaint(user_id, "a" * 1000, "Herzl 12", "Not sure", f"bulk{i}")
+    headers = auth(client, TRIAGE)
+    start = time.perf_counter()
+    items = client.get("/queue", headers=headers).json()
+    assert time.perf_counter() - start < 2
+    assert len(items) == 200
+
+
 def test_list_200_is_fast(client):  # NFR-F3.1
     user_id = database.check_login("resident1@smartmoked.test", "demo1234")["id"]
     for i in range(200):

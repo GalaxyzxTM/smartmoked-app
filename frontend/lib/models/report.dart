@@ -32,6 +32,36 @@ class ReportSummary {
   }
 }
 
+// One item of a staff member's Work Queue. It never says who sent it.
+class QueueItem {
+  final String ticket;
+  final String status;
+  final String description; // the first 200 characters
+  final String address;
+  final String group;
+  final DateTime createdAt; // sent
+
+  const QueueItem({
+    required this.ticket,
+    required this.status,
+    required this.description,
+    required this.address,
+    required this.group,
+    required this.createdAt,
+  });
+
+  factory QueueItem.fromJson(Map<String, dynamic> json) {
+    return QueueItem(
+      ticket: json['ticket'] as String,
+      status: json['status'] as String,
+      description: json['description'] as String,
+      address: json['address'] as String,
+      group: json['group'] as String,
+      createdAt: parseUtc(json['created_at'] as String),
+    );
+  }
+}
+
 // A note staff wrote for the resident.
 class ReportNote {
   final String text;

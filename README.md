@@ -72,6 +72,9 @@ The data lives in `server/smartmoked.db` (created automatically, not in Git). De
 | Feature | PRD |
 |---|---|
 | F1 Sign in and sign out | [docs/prd/F1_sign_in.md](docs/prd/F1_sign_in.md) |
+| F2 New Report (resident) | [docs/prd/F2_new_report.md](docs/prd/F2_new_report.md) |
+| F3 My Reports and Report Details (resident) | [docs/prd/F3_my_reports.md](docs/prd/F3_my_reports.md) |
+| F4 Work Queue (staff) | [docs/prd/F4_work_queue.md](docs/prd/F4_work_queue.md) |
 
 ## Tests
 

@@ -88,6 +88,7 @@ def init_db():
                    created_at  TEXT NOT NULL,      -- UTC, ISO 8601
                    request_id  TEXT NOT NULL,      -- made by the app, one per report
                    updated_at  TEXT,               -- last change; = created_at at first
+                   department  TEXT,               -- routed to; empty until routed
                    UNIQUE (user_id, request_id)    -- a repeat cannot become a 2nd row
                )"""
         )
@@ -98,6 +99,10 @@ def init_db():
         if "updated_at" not in columns:
             conn.execute("ALTER TABLE complaints ADD COLUMN updated_at TEXT")
         conn.execute("UPDATE complaints SET updated_at = created_at WHERE updated_at IS NULL")
+        # The department a complaint is routed to (F4): empty until triage
+        # routes it. An older file gets the column, empty; no report is lost.
+        if "department" not in columns:
+            conn.execute("ALTER TABLE complaints ADD COLUMN department TEXT")
         conn.execute(
             """CREATE TABLE IF NOT EXISTS notes (
                    id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -213,6 +218,44 @@ def list_complaints(user_id):
     ]
 
 
+# The department that reviews new complaints, and the statuses a complaint has
+# while it is with any other department.
+TRIAGE = "Triage"
+DEPARTMENT_STATUSES = ("Routed", "In progress")
+
+
+def list_queue(department):
+    """The complaints a staff member's department must handle, oldest sent
+    first: Triage gets every complaint In triage; any other department those
+    routed to it or in progress with it. Who sent a complaint is never part of
+    it. A staff account without a department gets an empty queue."""
+    if department is None:
+        return []
+    with connect() as conn:
+        if department == TRIAGE:
+            rows = conn.execute(
+                "SELECT * FROM complaints WHERE status = ? ORDER BY id",
+                (FIRST_STATUS,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM complaints WHERE department = ? AND status IN (?, ?)"
+                " ORDER BY id",
+                (department, *DEPARTMENT_STATUSES),
+            ).fetchall()
+    return [
+        {
+            "ticket": ticket_for(row["id"]),
+            "status": row["status"],
+            "description": row["description"][:LIST_TEXT_LENGTH],
+            "address": row["address"],
+            "group": row["group_name"],
+            "created_at": row["created_at"],
+        }
+        for row in rows
+    ]
+
+
 def get_complaint(user_id, complaint_id):
     """One complaint with the notes meant for the resident, or None if it does
     not exist OR belongs to someone else - the caller cannot tell which."""
@@ -234,10 +277,10 @@ def get_complaint(user_id, complaint_id):
         "description": row["description"],
         "address": row["address"],
         "group": row["group_name"],
-        # Category and department are set by AI classification (F6) or triage
-        # staff; until then there are none.
+        # Category is set by AI classification (F6) or triage staff; until then
+        # there is none. Department is empty until the complaint is routed.
         "category": None,
-        "department": None,
+        "department": row["department"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
         "notes": [{"text": n["text"], "created_at": n["created_at"]} for n in notes],

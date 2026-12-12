@@ -16,7 +16,9 @@ int requestCount = 0;
 
 MockClient fakeServer(int status, Map<String, dynamic> body) {
   return MockClient((request) async {
-    if (request.url.path == '/complaints') return http.Response('[]', 200);
+    if (request.url.path == '/complaints' || request.url.path == '/queue') {
+      return http.Response('[]', 200);
+    }
     requestCount++;
     return http.Response(jsonEncode(body), status);
   });

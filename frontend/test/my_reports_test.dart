@@ -414,6 +414,23 @@ void main() {
     expect(tester.getTopLeft(find.text('SM-1001')), before);
   });
 
+  // Scrolled down, then a failed refresh: the banner is still on screen.
+  testWidgets('banner is seen when the list is scrolled down', (WidgetTester tester) async {
+    ApiService.client = fakeServer([
+      () => json([for (var i = 30; i > 0; i--) row('SM-${1000 + i}', streetlight)]),
+      noNetwork,
+    ]);
+    await openMyReports(tester);
+    await tester.drag(find.byType(ListView), const Offset(0, -1500));
+    await tester.pumpAndSettle();
+    expect(find.text('SM-1030').hitTestable(), findsNothing); // really scrolled
+
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not refresh').hitTestable(), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Try again').hitTestable(), findsOneWidget);
+  });
+
   // An empty list and then a failed refresh: the banner and still the text.
   testWidgets('empty list with a failed refresh keeps the empty text', (WidgetTester tester) async {
     ApiService.client = fakeServer([() => json([]), noNetwork]);
