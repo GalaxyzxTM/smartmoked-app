@@ -47,7 +47,12 @@ flutter pub get
 flutter run
 ```
 
-Pick the Android emulator or a browser when asked.
+Pick the Android emulator or a browser when asked. The app reaches the server at `10.0.2.2:8000` on the Android
+emulator (the emulator's name for this computer) and at `localhost:8000` in a browser; other targets (a real phone,
+desktop) need the address changed in `frontend/lib/config.dart`.
+
+Signing out removes the sign-in on the server. If the server cannot be reached at that moment, the app still returns
+to Sign in; the old sign-in then ends when the server restarts.
 
 ## Demo accounts
 

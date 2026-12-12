@@ -82,6 +82,11 @@ def test_login_too_long_password(client):  # input limit: no huge hashing work
     assert response.status_code == 422
 
 
+def test_login_too_long_email(client):  # 254 is the longest valid email
+    response = login(client, "a" * 243 + "@example.com", "demo1234")  # 255 characters
+    assert response.status_code == 422
+
+
 def test_unknown_email_still_hashes(client, monkeypatch):  # no timing difference
     calls = []
     real_hash = database.hash_password

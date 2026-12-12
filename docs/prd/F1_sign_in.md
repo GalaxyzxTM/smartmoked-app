@@ -191,12 +191,14 @@ New package: `http` (app side).
 | AC-13.1 | Server `test_login_resident`; app `resident opens My Reports` | Sign in as `resident1` -> My Reports |
 | AC-13.1b | Server `test_login_staff`; app `staff open Work Queue with the department` | Sign in as `triage` -> "Work Queue – Triage" |
 | AC-13.2 | Server `test_login_wrong_password`, `test_login_unknown_email`; app `wrong details show the shared message` | Wrong password, then unknown email: same message |
-| AC-13.3 | App `no server shows Cannot connect` | Server stopped -> message within 10 s |
+| AC-13.3 | App `no server shows Cannot connect`, `no answer in 8 seconds shows Cannot connect` | Server stopped -> message within 10 s |
 | AC-13.4 | App `empty fields show a message`, `one empty field shows a message` (no request sent) | Tap Sign in with empty fields |
-| AC-13.5 | Server `test_logout_ends_token`, `test_logout_accepts_any_capitals`; a request with the old token is refused - tested from F2 on, the first feature whose requests need a token | Sign out; Back does not return |
-| AC-13.6 | - | Stop the server while signed in; Sign out still opens Sign in |
+| AC-13.5 | Server `test_logout_ends_token`, `test_logout_accepts_any_capitals`, `test_old_token_refused_after_logout`; app `sign out opens Sign in and tells the server` (once, with the token; Back cannot return), `sign out during a load shows no expired message` | Sign out; Back does not return |
+| AC-13.6 | App `sign out works with the server off` | Stop the server while signed in; Sign out still opens Sign in |
+| NFR-F1.2 | App `no answer in 8 seconds shows Cannot connect` | - |
+| NFR-F1.5 | App `eye button shows and hides the password` | Tap the eye button |
 | NFR-F1.3 | `test_passwords_stored_hashed` | - |
 | NFR-F1.6 | `test_unknown_email_still_hashes` | - |
-| NFR-F1.7 | `test_login_too_long_password` | - |
+| NFR-F1.7 | `test_login_too_long_password`, `test_login_too_long_email` | - |
 | NFR-F1.8 | App `sign in fits in landscape with the keyboard open` | Rotate the emulator, open the keyboard |
-| Section 8 | App `double submit sends one request`, `typing clears the old message`; server `test_db_path_is_next_to_the_code` | - |
+| Section 8 | App `double submit sends one request`, `double tap on success signs in once`, `typing clears the old message`, `server error shows Something went wrong`, `staff without a department see Work Queue`; server `test_db_path_is_next_to_the_code` | - |

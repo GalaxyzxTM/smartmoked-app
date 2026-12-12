@@ -9,8 +9,8 @@ import 'package:http/testing.dart';
 import 'package:smartmoked/models/session.dart';
 import 'package:smartmoked/navigation.dart';
 import 'package:smartmoked/screens/my_reports_screen.dart';
-import 'package:smartmoked/screens/new_report_screen.dart';
 import 'package:smartmoked/services/api_service.dart';
+import 'package:smartmoked/utils/text_limit.dart';
 
 const streetlight = 'The streetlight next to building 12 has been out for three days';
 

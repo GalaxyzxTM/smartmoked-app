@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -155,6 +156,132 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(requestCount, 1); // the button was reachable and really tapped
+  });
+
+  // AC-13.5: Sign out tells the server (with the token) and opens Sign in;
+  // Back cannot return to My Reports.
+  testWidgets('sign out opens Sign in and tells the server', (WidgetTester tester) async {
+    final logouts = <String?>[];
+    ApiService.client = MockClient((request) async {
+      if (request.url.path == '/logout') {
+        logouts.add(request.headers['Authorization']);
+        return http.Response('', 204);
+      }
+      if (request.url.path == '/complaints') return http.Response('[]', 200);
+      return http.Response(jsonEncode({'token': 't1', 'role': 'resident', 'department': null}), 200);
+    });
+    await tester.pumpWidget(const SmartMokedApp());
+    await signIn(tester, 'resident1@smartmoked.test', 'demo1234');
+
+    await tester.tap(find.text('Sign out'));
+    await tester.tap(find.text('Sign out'), warnIfMissed: false); // a quick second tap
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    expect(find.text(ApiService.signInExpired), findsNothing);
+    expect(logouts, ['Bearer t1']); // once, with the token
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    expect(navigator.canPop(), isFalse);
+  });
+
+  // AC-13.6: with the server off, Sign out still opens Sign in.
+  testWidgets('sign out works with the server off', (WidgetTester tester) async {
+    var signedIn = false;
+    ApiService.client = MockClient((request) async {
+      if (signedIn) throw http.ClientException('Connection refused');
+      if (request.url.path == '/login') signedIn = true;
+      if (request.url.path == '/complaints') return http.Response('[]', 200);
+      return http.Response(jsonEncode({'token': 't1', 'role': 'resident', 'department': null}), 200);
+    });
+    await tester.pumpWidget(const SmartMokedApp());
+    await signIn(tester, 'resident1@smartmoked.test', 'demo1234');
+
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Sign out while the list is still loading: the late answer (401, because
+  // the token is gone) must not turn into "Your sign-in has expired".
+  testWidgets('sign out during a load shows no expired message', (WidgetTester tester) async {
+    var listCalls = 0;
+    final slowList = Completer<http.Response>();
+    ApiService.client = MockClient((request) {
+      if (request.url.path == '/logout') return Future.value(http.Response('', 204));
+      if (request.url.path == '/complaints') {
+        listCalls++;
+        return listCalls == 1 ? Future.value(http.Response('[]', 200)) : slowList.future;
+      }
+      return Future.value(
+          http.Response(jsonEncode({'token': 't1', 'role': 'resident', 'department': null}), 200));
+    });
+    await tester.pumpWidget(const SmartMokedApp());
+    await signIn(tester, 'resident1@smartmoked.test', 'demo1234');
+
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pump();
+    await tester.tap(find.text('Sign out'));
+    await tester.pump();
+    slowList.complete(http.Response('{"detail": "Please sign in again"}', 401));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    expect(find.text(ApiService.signInExpired), findsNothing);
+  });
+
+  // Edge case: 8 s without an answer shows "Cannot connect" and frees the button.
+  testWidgets('no answer in 8 seconds shows Cannot connect', (WidgetTester tester) async {
+    ApiService.client = MockClient((request) => Completer<http.Response>().future);
+    await tester.pumpWidget(const SmartMokedApp());
+
+    await tester.enterText(find.widgetWithText(TextField, 'Email'), 'resident1@smartmoked.test');
+    await tester.enterText(find.widgetWithText(TextField, 'Password'), 'demo1234');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pump(const Duration(seconds: 7));
+    expect(find.text(ApiService.cannotConnect), findsNothing); // still waiting
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.text(ApiService.cannotConnect), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+  });
+
+  // Edge case: a server error shows the general message.
+  testWidgets('server error shows Something went wrong', (WidgetTester tester) async {
+    ApiService.client = fakeServer(500, {'detail': 'boom'});
+    await tester.pumpWidget(const SmartMokedApp());
+
+    await signIn(tester, 'resident1@smartmoked.test', 'demo1234');
+
+    expect(find.text(ApiService.serverError), findsOneWidget);
+  });
+
+  // Edge case: a staff account without a department never shows "null".
+  testWidgets('staff without a department see Work Queue', (WidgetTester tester) async {
+    ApiService.client = fakeServer(200, {'token': 't2', 'role': 'staff', 'department': null});
+    await tester.pumpWidget(const SmartMokedApp());
+
+    await signIn(tester, 'triage@smartmoked.test', 'demo1234');
+
+    expect(find.text('Work Queue'), findsOneWidget);
+  });
+
+  // NFR-F1.5: the eye button shows and hides the password.
+  testWidgets('eye button shows and hides the password', (WidgetTester tester) async {
+    await tester.pumpWidget(const SmartMokedApp());
+    await tester.enterText(find.widgetWithText(TextField, 'Password'), 'demo1234');
+    bool hidden() => tester
+        .widget<TextField>(find.widgetWithText(TextField, 'Password'))
+        .obscureText;
+
+    expect(hidden(), isTrue);
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(hidden(), isFalse);
+    await tester.tap(find.byTooltip('Hide password'));
+    await tester.pump();
+    expect(hidden(), isTrue);
   });
 
   // Human-type fix: typing again clears an old message.

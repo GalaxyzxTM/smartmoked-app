@@ -15,8 +15,14 @@ class WorkQueueScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         // A staff account without a department shows the plain title, never "null".
-        title: Text(
-          session.department == null ? 'Work Queue' : 'Work Queue – ${session.department}',
+        // scaleDown: with very large text the title shrinks instead of hiding
+        // the department name.
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            session.department == null ? 'Work Queue' : 'Work Queue – ${session.department}',
+          ),
         ),
         actions: [
           TextButton(

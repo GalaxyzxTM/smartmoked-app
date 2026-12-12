@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../models/session.dart';
 import '../services/api_service.dart';
+import '../utils/text_limit.dart';
 import 'my_reports_screen.dart';
 import 'work_queue_screen.dart';
 
@@ -114,7 +114,8 @@ class _SignInScreenState extends State<SignInScreen> {
                   autofillHints: const [AutofillHints.email],
                   autocorrect: false,
                   // 254 = the longest valid email; the server refuses longer.
-                  inputFormatters: [LengthLimitingTextInputFormatter(254)],
+                  // Counted in code points, the way the server counts.
+                  inputFormatters: [CodePointLimit(254)],
                   onChanged: _clearError,
                 ),
                 const SizedBox(height: 12),
@@ -129,9 +130,13 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ),
                   obscureText: !_showPassword, // hidden unless the eye is on
+                  // Even when shown, the keyboard must not capitalise, "correct"
+                  // or learn the password.
+                  autocorrect: false,
+                  enableSuggestions: false,
                   textInputAction: TextInputAction.done, // keyboard key signs in
                   autofillHints: const [AutofillHints.password],
-                  inputFormatters: [LengthLimitingTextInputFormatter(128)],
+                  inputFormatters: [CodePointLimit(128)],
                   onChanged: _clearError,
                   onSubmitted: (_) => _signIn(),
                 ),
@@ -177,6 +182,9 @@ class _SignInScreenState extends State<SignInScreen> {
 // with the message, and every other screen cleared, so Back cannot return to a
 // signed-in screen.
 void goToSignInExpired(BuildContext context) {
+  // The screen asking was already removed (the user signed out while its
+  // request ran): the user is on Sign in already, without an "expired" message.
+  if (ModalRoute.of(context)?.isActive == false) return;
   Navigator.pushAndRemoveUntil(
     context,
     MaterialPageRoute(builder: (_) => const SignInScreen(message: ApiService.signInExpired)),
@@ -187,6 +195,8 @@ void goToSignInExpired(BuildContext context) {
 // Shared by both areas: tell the server (without waiting for it) and go back
 // to Sign in at once, so signing out works even when the server is off.
 void signOut(BuildContext context, Session session) {
+  // A second tap during the slide to Sign in does nothing.
+  if (ModalRoute.of(context)?.isActive == false) return;
   // unawaited: start the request but do not wait for an answer.
   unawaited(ApiService.logout(session.token));
   Navigator.pushReplacement(
