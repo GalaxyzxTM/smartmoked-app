@@ -123,6 +123,15 @@ def current_user(authorization):
     return user
 
 
+def current_resident(authorization):
+    """The signed-in user if they are a resident: 401 first (who are you?),
+    then 403 (are you allowed?)."""
+    user = current_user(authorization)
+    if user["role"] != "resident":
+        raise HTTPException(status_code=403, detail="Only residents can do this")
+    return user
+
+
 def check_complaint(body):
     """Apply the data rules of the F2 PRD (section 7); answer 400 if one fails.
 
@@ -159,3 +168,22 @@ def create_complaint(
     # (a repeat), and its first ticket is returned.
     response.status_code = 201 if is_new else 200
     return {"ticket": ticket, "status": database.FIRST_STATUS}
+
+
+@app.get("/complaints")
+def list_complaints(authorization: str | None = Header(default=None)):
+    # Only the signed-in resident's own complaints, newest first (FR-3, FR-29).
+    user = current_resident(authorization)
+    return database.list_complaints(user["id"])
+
+
+@app.get("/complaints/{ticket}")
+def get_complaint(ticket: str, authorization: str | None = Header(default=None)):
+    user = current_resident(authorization)
+    complaint_id = database.ticket_id(ticket)
+    complaint = database.get_complaint(user["id"], complaint_id) if complaint_id else None
+    if complaint is None:
+        # The same answer for "no such ticket" and "someone else's ticket", so
+        # guessing numbers reveals nothing (AC-F3.10).
+        raise HTTPException(status_code=404, detail="Report not found")
+    return complaint

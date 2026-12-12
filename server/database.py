@@ -8,6 +8,7 @@ and answers questions about users. main.py never writes SQL itself.
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import sqlite3
 from contextlib import contextmanager
@@ -86,7 +87,24 @@ def init_db():
                    status      TEXT NOT NULL,
                    created_at  TEXT NOT NULL,      -- UTC, ISO 8601
                    request_id  TEXT NOT NULL,      -- made by the app, one per report
+                   updated_at  TEXT,               -- last change; = created_at at first
                    UNIQUE (user_id, request_id)    -- a repeat cannot become a 2nd row
+               )"""
+        )
+        # A database file from before "last change" existed lacks the column.
+        # SQLite cannot add a NOT NULL column without a default, so it is added
+        # as optional and then filled with the date sent: no report is lost.
+        columns = [row["name"] for row in conn.execute("PRAGMA table_info(complaints)")]
+        if "updated_at" not in columns:
+            conn.execute("ALTER TABLE complaints ADD COLUMN updated_at TEXT")
+        conn.execute("UPDATE complaints SET updated_at = created_at WHERE updated_at IS NULL")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS notes (
+                   id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                   complaint_id INTEGER NOT NULL REFERENCES complaints(id),
+                   text         TEXT NOT NULL,      -- up to 500 characters
+                   for_resident INTEGER NOT NULL,   -- 1 = the resident sees it, 0 = staff only
+                   created_at   TEXT NOT NULL
                )"""
         )
         count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -146,10 +164,11 @@ def create_complaint(user_id, description, address, group_name, request_id):
         # one step, so two copies arriving at the same moment still make one row.
         cursor = conn.execute(
             "INSERT INTO complaints (user_id, description, address, group_name,"
-            " status, created_at, request_id) VALUES (?, ?, ?, ?, ?, ?, ?)"
+            " status, created_at, request_id, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT (user_id, request_id) DO NOTHING",
             (user_id, description, address, group_name, FIRST_STATUS, created_at,
-             request_id),
+             request_id, created_at),
         )
         is_new = cursor.rowcount == 1
         row = conn.execute(
@@ -157,3 +176,69 @@ def create_complaint(user_id, description, address, group_name, request_id):
             (user_id, request_id),
         ).fetchone()
     return ticket_for(row["id"]), is_new
+
+
+def ticket_id(ticket):
+    """"SM-1001" -> 1. Anything else (another format, other digits, a number
+    too big for the database, SM-1000 or lower) -> None, answered as not found."""
+    # re.ASCII: only 0-9 count as digits (int() would accept e.g. Arabic-Indic).
+    # [1-9] first: no leading zero, so each ticket has exactly one spelling.
+    match = re.fullmatch(r"SM-([1-9]\d{0,8})", ticket, re.ASCII)
+    if match is None:
+        return None
+    complaint_id = int(match.group(1)) - 1000
+    return complaint_id if complaint_id >= 1 else None
+
+
+# How much of each text the list carries: the row shows two lines anyway.
+LIST_TEXT_LENGTH = 200
+
+
+def list_complaints(user_id):
+    """The user's own complaints, newest sent first (id = send order, no ties)."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT id, status, description, updated_at FROM complaints"
+            " WHERE user_id = ? ORDER BY id DESC",
+            (user_id,),
+        ).fetchall()
+    return [
+        {
+            "ticket": ticket_for(row["id"]),
+            "status": row["status"],
+            "description": row["description"][:LIST_TEXT_LENGTH],
+            "updated_at": row["updated_at"],
+        }
+        for row in rows
+    ]
+
+
+def get_complaint(user_id, complaint_id):
+    """One complaint with the notes meant for the resident, or None if it does
+    not exist OR belongs to someone else - the caller cannot tell which."""
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM complaints WHERE id = ? AND user_id = ?",
+            (complaint_id, user_id),
+        ).fetchone()
+        if row is None:
+            return None
+        notes = conn.execute(
+            "SELECT text, created_at FROM notes"
+            " WHERE complaint_id = ? AND for_resident = 1 ORDER BY id",
+            (complaint_id,),
+        ).fetchall()
+    return {
+        "ticket": ticket_for(row["id"]),
+        "status": row["status"],
+        "description": row["description"],
+        "address": row["address"],
+        "group": row["group_name"],
+        # Category and department are set by AI classification (F6) or triage
+        # staff; until then there are none.
+        "category": None,
+        "department": None,
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+        "notes": [{"text": n["text"], "created_at": n["created_at"]} for n in notes],
+    }

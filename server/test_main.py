@@ -1,7 +1,9 @@
 """Server tests. Run from this folder: pytest"""
 
 import os
+import sqlite3
 import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -280,3 +282,160 @@ def test_old_token_refused_after_logout(client):  # AC-F2.16, completes AC-13.5
     response = client.post("/complaints", json=report(), headers=headers)
     assert response.status_code == 401
     assert complaint_count() == 0
+
+
+# ---- F3: My Reports and Report Details ------------------------------------
+
+
+def send(client, headers, n=1, **changes):
+    """Send n reports and return their tickets in send order."""
+    return [
+        client.post("/complaints", json=report(request_id=f"r{i}", **changes), headers=headers)
+        .json()["ticket"]
+        for i in range(n)
+    ]
+
+
+def test_list_empty(client):  # AC-3.2
+    response = client.get("/complaints", headers=auth(client))
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_list_newest_first(client):  # AC-F3.3
+    headers = auth(client)
+    send(client, headers, 2)
+    rows = client.get("/complaints", headers=headers).json()
+    assert [r["ticket"] for r in rows] == ["SM-1002", "SM-1001"]
+    assert rows[0]["status"] == "In triage"
+    assert rows[0]["description"] == STREETLIGHT
+    assert rows[0]["updated_at"]
+
+
+def test_list_text_is_cut_to_200(client):  # NFR-F3.1
+    headers = auth(client)
+    send(client, headers, description="a" * 900)
+    assert len(client.get("/complaints", headers=headers).json()[0]["description"]) == 200
+    assert len(client.get("/complaints/SM-1001", headers=headers).json()["description"]) == 900
+
+
+def test_list_only_own(client):  # AC-F3.10, FR-3
+    send(client, auth(client))
+    other = client.get("/complaints", headers=auth(client, "resident2@smartmoked.test"))
+    assert other.json() == []
+
+
+def test_details_own_complaint(client):  # AC-F3.5
+    headers = auth(client)
+    send(client, headers)
+    details = client.get("/complaints/SM-1001", headers=headers).json()
+    assert details["ticket"] == "SM-1001"
+    assert details["description"] == STREETLIGHT
+    assert details["address"] == "Herzl 12"
+    assert details["group"] == "Not sure"
+    assert details["category"] is None and details["department"] is None
+    assert details["created_at"] == details["updated_at"]
+    assert details["notes"] == []
+
+
+def test_details_show_status_and_notes(client):  # AC-3.1 (data put in directly)
+    headers = auth(client)
+    send(client, headers)
+    with database.connect() as conn:
+        conn.execute("UPDATE complaints SET status = 'In progress' WHERE id = 1")
+        for text, for_resident in (("A crew is on the way", 1), ("Internal: check budget", 0),
+                                   ("Fixed tomorrow", 1)):
+            conn.execute(
+                "INSERT INTO notes (complaint_id, text, for_resident, created_at)"
+                " VALUES (1, ?, ?, '2026-12-12T10:00:00+00:00')",
+                (text, for_resident),
+            )
+    assert client.get("/complaints", headers=headers).json()[0]["status"] == "In progress"
+    details = client.get("/complaints/SM-1001", headers=headers).json()
+    assert details["status"] == "In progress"
+    # Only the notes meant for the resident, oldest first.
+    assert [n["text"] for n in details["notes"]] == ["A crew is on the way", "Fixed tomorrow"]
+
+
+def test_other_residents_complaint_not_found(client):  # AC-F3.10
+    send(client, auth(client))
+    response = client.get("/complaints/SM-1001", headers=auth(client, "resident2@smartmoked.test"))
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Report not found"
+
+
+def test_unknown_ticket_not_found(client):  # AC-F3.10: same answer as above
+    response = client.get("/complaints/SM-1999", headers=auth(client))
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Report not found"
+
+
+def test_bad_ticket_format_not_found(client):  # AC-F3.10: never a crash (500)
+    headers = auth(client)
+    send(client, headers)
+    for bad in ("SM-1000", "SM-0999", "SM-0", "SM-01001", "SM-١٠٠١", "SM-" + "9" * 20, "abc",
+                "sm-1001", "SM-1001x", "SM--1"):
+        response = client.get(f"/complaints/{bad}", headers=headers)
+        assert response.status_code == 404, bad
+
+
+def test_staff_cannot_read_resident_reports(client):  # AC-F3.11
+    send(client, auth(client))
+    staff = auth(client, "triage@smartmoked.test")
+    assert client.get("/complaints", headers=staff).status_code == 403
+    assert client.get("/complaints/SM-1001", headers=staff).status_code == 403
+
+
+def test_reading_needs_sign_in(client):  # AC-F3.12
+    headers = auth(client)
+    send(client, headers)
+    client.post("/logout", headers=headers)
+    for path in ("/complaints", "/complaints/SM-1001"):
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers=headers).status_code == 401
+
+
+def test_new_complaint_has_updated_at(client):  # FR-F3.5
+    headers = auth(client)
+    send(client, headers)
+    with database.connect() as conn:
+        row = conn.execute("SELECT created_at, updated_at FROM complaints").fetchone()
+    assert row["updated_at"] == row["created_at"]
+
+
+def test_old_database_gets_updated_at(tmp_path, monkeypatch):  # FR-F3.5, migration
+    # A database file as F2 left it: complaints without updated_at, one report in it.
+    path = str(tmp_path / "old.db")
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE complaints (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,"
+        " description TEXT NOT NULL, address TEXT NOT NULL, group_name TEXT NOT NULL,"
+        " status TEXT NOT NULL, created_at TEXT NOT NULL, request_id TEXT NOT NULL,"
+        " UNIQUE (user_id, request_id))"
+    )
+    old.execute(
+        "INSERT INTO complaints (user_id, description, address, group_name, status, created_at,"
+        " request_id) VALUES (1, ?, 'Herzl 12', 'Not sure', 'In triage',"
+        " '2026-12-12T13:59:00+00:00', 'x')",
+        (STREETLIGHT,),
+    )
+    old.commit()
+    old.close()
+
+    monkeypatch.setattr(database, "DB_PATH", path)
+    database.init_db()  # must not fail, and must keep the report
+    with database.connect() as conn:
+        row = conn.execute("SELECT description, updated_at FROM complaints").fetchone()
+    assert row["description"] == STREETLIGHT
+    assert row["updated_at"] == "2026-12-12T13:59:00+00:00"
+
+
+def test_list_200_is_fast(client):  # NFR-F3.1
+    user_id = database.check_login("resident1@smartmoked.test", "demo1234")["id"]
+    for i in range(200):
+        database.create_complaint(user_id, "a" * 1000, "Herzl 12", "Not sure", f"bulk{i}")
+    headers = auth(client)
+    start = time.perf_counter()
+    rows = client.get("/complaints", headers=headers).json()
+    assert time.perf_counter() - start < 2
+    assert len(rows) == 200
