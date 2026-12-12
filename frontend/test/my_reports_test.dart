@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -362,6 +363,68 @@ void main() {
   });
 
   // NFR-F3.5: landscape, many long rows - scrolls, no overflow.
+  // NFR-F3.4: at the largest text on a small phone both screens fit: the
+  // title is whole (shrunk, not cut), long labels do not break mid-word.
+  testWidgets('both screens fit at the largest text size', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    ApiService.client = fakeServer([
+      () => json([row('SM-1001', streetlight, status: 'In progress')])
+    ], detail: () => json(details(status: 'In progress', notes: [
+          {'text': 'A crew is on the way', 'created_at': '2026-12-12T14:30:00+00:00'}
+        ])));
+
+    await openMyReports(tester);
+    final title = tester.renderObject<RenderParagraph>(find.text('My Reports'));
+    expect(title.didExceedMaxLines, isFalse); // whole, not "My R..."
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('SM-1001'));
+    await tester.pumpAndSettle();
+    expect(find.text('Department'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    // Label above the value: "Department" gets the whole width (one line).
+    final label = tester.getSize(find.text('Department'));
+    final value = tester.getSize(find.text('Not assigned yet').last);
+    expect(label.width, greaterThan(value.width / 2));
+  });
+
+  // Loading over a shown list: the thin bar's space is always there, so the
+  // rows do not move when a refresh starts or ends.
+  testWidgets('refresh bar does not move the list', (WidgetTester tester) async {
+    final slow = Completer<http.Response>();
+    ApiService.client = MockClient((request) {
+      listCalls++;
+      if (listCalls == 1) return Future.value(json([row('SM-1001', streetlight)]));
+      return slow.future;
+    });
+    await openMyReports(tester);
+    final before = tester.getTopLeft(find.text('SM-1001'));
+
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(tester.getTopLeft(find.text('SM-1001')), before);
+
+    slow.complete(json([row('SM-1001', streetlight)]));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('SM-1001')), before);
+  });
+
+  // An empty list and then a failed refresh: the banner and still the text.
+  testWidgets('empty list with a failed refresh keeps the empty text', (WidgetTester tester) async {
+    ApiService.client = fakeServer([() => json([]), noNetwork]);
+    await openMyReports(tester);
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Could not refresh'), findsOneWidget);
+    expect(find.text('No reports yet'), findsOneWidget);
+  });
+
   testWidgets('my reports fits in landscape', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 400);
     tester.view.devicePixelRatio = 1.0;

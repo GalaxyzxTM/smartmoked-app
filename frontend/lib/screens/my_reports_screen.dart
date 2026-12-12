@@ -112,7 +112,13 @@ class _MyReportsScreenState extends State<MyReportsScreen> with RouteAware {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Reports'),
+        // scaleDown: with very large text the title shrinks to fit beside the
+        // buttons instead of being cut to "My R...".
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text('My Reports'),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -124,11 +130,14 @@ class _MyReportsScreenState extends State<MyReportsScreen> with RouteAware {
             child: const Text('Sign out'),
           ),
         ],
-        // A thin bar while a list is already shown and a refresh runs.
-        bottom: _loading && _reports != null
-            ? const PreferredSize(
-                preferredSize: Size.fromHeight(4),
-                child: LinearProgressIndicator(),
+        // A thin bar while a list is already shown and a refresh runs. Its
+        // space is always kept (only hidden), so the list never jumps.
+        bottom: _reports != null
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(4),
+                // Idle: an empty space of the same height (an invisible bar
+                // would keep animating).
+                child: _loading ? const LinearProgressIndicator() : const SizedBox(height: 4),
               )
             : null,
       ),
@@ -174,6 +183,12 @@ class _MyReportsScreenState extends State<MyReportsScreen> with RouteAware {
       children: [
         // A failed refresh keeps the list, saying since when it is not current.
         if (_error != null) _StaleBanner(loadedAt: _loadedAt!, onRetry: _load),
+        // Empty, and a refresh failed: the banner and still "No reports yet".
+        if (reports.isEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 80, 24, 0),
+            child: Text('No reports yet', textAlign: TextAlign.center, style: TextStyle(fontSize: 18)),
+          ),
         for (final report in reports) ...[
           _ReportRow(report: report, onTap: () => _openDetails(report)),
           const Divider(height: 1),

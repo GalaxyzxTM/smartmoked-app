@@ -284,6 +284,26 @@ void main() {
     expect(hidden(), isTrue);
   });
 
+  // Largest system text on a common phone: Sign in (with a message) and the
+  // staff screen's title bar overflow nowhere.
+  testWidgets('sign in fits at the largest text size', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    ApiService.client = fakeServer(401, {});
+
+    await tester.pumpWidget(const SmartMokedApp());
+    await signIn(tester, 'resident1@smartmoked.test', 'wrong');
+    expect(tester.takeException(), isNull);
+
+    ApiService.client = fakeServer(200, {'token': 't2', 'role': 'staff', 'department': 'Triage'});
+    await signIn(tester, 'triage@smartmoked.test', 'demo1234');
+    expect(find.text('Work Queue – Triage'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   // Human-type fix: typing again clears an old message.
   testWidgets('typing clears the old message', (WidgetTester tester) async {
     ApiService.client = fakeServer(401, {});

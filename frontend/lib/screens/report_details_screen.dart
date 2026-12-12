@@ -64,7 +64,14 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.ticket)),
+      // scaleDown: with very large text the ticket shrinks instead of being cut.
+      appBar: AppBar(
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(widget.ticket),
+        ),
+      ),
       body: _body(context),
     );
   }
@@ -154,17 +161,28 @@ class _Field extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final labelText = Text(label, style: Theme.of(context).textTheme.bodySmall);
+    final valueText = Text(value, textDirection: directionOf(value));
+    // Large system text: the label goes above the value, so a word like
+    // "Department" always has the full width and never breaks mid-word.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Shares of the width, not fixed pixels: with large text the label
-          // wraps between words instead of breaking mid-word.
-          Expanded(flex: 2, child: Text(label, style: Theme.of(context).textTheme.bodySmall)),
-          const SizedBox(width: 8),
-          Expanded(flex: 5, child: Text(value, textDirection: directionOf(value))),
-        ],
+      // MergeSemantics: a screen reader reads "Status, In triage" as one item.
+      child: MergeSemantics(
+        child: large
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [labelText, valueText],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 2, child: labelText),
+                  const SizedBox(width: 8),
+                  Expanded(flex: 5, child: valueText),
+                ],
+              ),
       ),
     );
   }

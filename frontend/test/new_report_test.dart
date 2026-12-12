@@ -396,6 +396,13 @@ void main() {
         find.text('Please do not write names or phone numbers'));
     expect(hint.didExceedMaxLines, isFalse);
     expect(tester.takeException(), isNull); // nothing overflows (the group field)
+
+    // ...and Confirmation, after a real send at the same size.
+    ApiService.client = fakeServer([created]);
+    await fillIn(tester);
+    await tapSend(tester);
+    expect(find.text('SM-1001'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   // Screen readers name both fields (their labels are their names).

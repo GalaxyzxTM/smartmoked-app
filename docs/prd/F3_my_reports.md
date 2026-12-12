@@ -227,7 +227,7 @@ Open questions: none.
 | AC-F3.3 | Server `test_list_newest_first`, `test_list_text_is_cut_to_200`; app `list shows ticket status text and date` | Two reports, newest on top |
 | AC-F3.4 | App `list reloads after a new report`, `reload asked during a load runs after it` | Send, Done, the report is on top |
 | AC-F3.5 | Server `test_details_own_complaint`; app `tapping a row opens the details` | Tap a row, Back |
-| AC-F3.6 | App `details show Not assigned yet` | Open an In triage report |
+| AC-F3.6 | App `tapping a row opens the details` (category and department "Not assigned yet") | Open an In triage report |
 | AC-F3.7 | App `refresh shows the new status`, `refresh many taps makes one request` | - |
 | AC-F3.8 | App `list load failure shows Try again`, `failed refresh keeps the list under a banner`, `server error shows Try again`, `details load failure shows Try again` | Stop the server, open My Reports |
 | AC-F3.9 | App `expired sign-in on the list opens Sign in`, `expired sign-in on details opens Sign in` | Restart the server, Refresh |
@@ -237,4 +237,6 @@ Open questions: none.
 | FR-F3.5 | Server `test_new_complaint_has_updated_at`, `test_old_database_gets_updated_at`; status-change part tested with the staff feature | - |
 | NFR-F3.1 | Server `test_list_200_is_fast` | - |
 | NFR-F3.5 | App `my reports fits in landscape` | Rotate |
+| NFR-F3.4 | App `both screens fit at the largest text size`, `refresh bar does not move the list`, `screen reader can open a row` | Largest text size |
+| NFR-F3.3 | Server `test_other_residents_complaint_not_found`, `test_unknown_ticket_not_found`, `test_bad_ticket_format_not_found` | Sign in as resident2: none of resident1's reports |
 | NFR-F3.6 | App `hebrew text in the list is right to left` | - |
