@@ -1,5 +1,7 @@
 """Server tests. Run from this folder: pytest"""
 
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -64,6 +66,33 @@ def test_logout_ends_token(client):  # AC-13.5
     response = client.post("/logout", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     assert token not in main.tokens
+
+
+def test_logout_accepts_any_capitals(client):  # "bearer" is as good as "Bearer"
+    token = login(client, "roads@smartmoked.test").json()["token"]
+    client.post("/logout", headers={"Authorization": f"bearer {token}"})
+    assert token not in main.tokens
+
+
+def test_login_too_long_password(client):  # input limit: no huge hashing work
+    response = login(client, "resident1@smartmoked.test", "x" * 129)
+    assert response.status_code == 422
+
+
+def test_unknown_email_still_hashes(client, monkeypatch):  # no timing difference
+    calls = []
+    real_hash = database.hash_password
+    monkeypatch.setattr(
+        database, "hash_password", lambda p, s: calls.append(1) or real_hash(p, s)
+    )
+    login(client, "nobody@smartmoked.test")
+    assert len(calls) == 1  # same hashing work as a wrong password
+
+
+def test_db_path_is_next_to_the_code():  # not wherever the server was started
+    # No fixture here, so DB_PATH has its real default value.
+    server_folder = os.path.dirname(os.path.abspath(database.__file__))
+    assert database.DB_PATH == os.path.join(server_folder, "smartmoked.db")
 
 
 def test_passwords_stored_hashed(client):  # NFR-F1.3

@@ -7,12 +7,14 @@ and answers questions about users. main.py never writes SQL itself.
 
 import hashlib
 import hmac
+import os
 import secrets
 import sqlite3
 from contextlib import contextmanager
 
-# Where the database file lives. Tests point this at a temporary file.
-DB_PATH = "smartmoked.db"
+# Where the database file lives: always next to this file, whichever folder the
+# server is started from. Tests point this at a temporary file.
+DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smartmoked.db")
 
 # PBKDF2 repeats the hash this many times, so guessing passwords from a
 # stolen file is slow. 600,000 is the current OWASP advice for SHA-256.
@@ -25,6 +27,10 @@ DEMO_USERS = [
     ("triage@smartmoked.test", "demo1234", "staff", "Triage"),
     ("roads@smartmoked.test", "demo1234", "staff", "Roads"),
 ]
+
+# Used to hash the typed password even when the email is unknown, so a wrong
+# email takes as long as a wrong password (see check_login).
+DUMMY_SALT = secrets.token_hex(16)
 
 
 @contextmanager
@@ -83,6 +89,10 @@ def check_login(email, password):
             "SELECT * FROM users WHERE email = ?", (email,)
         ).fetchone()
     if user is None:
+        # Do the same slow hashing anyway: otherwise an unknown email answers
+        # in ~2 ms and a known one in ~400 ms, and the timing reveals which
+        # emails have accounts.
+        hash_password(password, DUMMY_SALT)
         return None
     typed_hash = hash_password(password, user["salt"])
     # compare_digest takes the same time whether the first or the last

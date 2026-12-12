@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import database
 
@@ -39,9 +39,22 @@ tokens = {}
 
 class LoginRequest(BaseModel):
     # The JSON body the app sends to /login. FastAPI checks its shape and
-    # answers 422 by itself if a field is missing.
-    email: str
-    password: str
+    # answers 422 by itself if a field is missing or too long. The limits stop
+    # a caller from making the server hash a huge password (254 = the longest
+    # valid email address).
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=128)
+
+
+def bearer_token(authorization):
+    """Return the token from an "Authorization: Bearer <token>" header, or None.
+    The word "Bearer" may have any capitals, as HTTP allows."""
+    if not authorization:
+        return None
+    parts = authorization.split()
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return None
+    return parts[1]
 
 
 @app.get("/health")
@@ -68,8 +81,9 @@ def login(body: LoginRequest):
 
 @app.post("/logout")
 def logout(authorization: str | None = Header(default=None)):
-    # The app sends "Authorization: Bearer <token>". Forgetting the token
-    # makes it useless; an unknown or missing token is fine (already out).
-    if authorization and authorization.startswith("Bearer "):
-        tokens.pop(authorization.removeprefix("Bearer "), None)
+    # Forgetting the token makes it useless; an unknown or missing token is
+    # fine (already signed out), so logout always answers 200.
+    token = bearer_token(authorization)
+    if token:
+        tokens.pop(token, None)
     return {"status": "signed out"}
