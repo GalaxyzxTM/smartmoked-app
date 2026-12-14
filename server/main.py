@@ -17,12 +17,17 @@ from pydantic import BaseModel, Field
 
 import database
 
+# Load the demo reports into a new database. The tests switch this off, so each
+# test starts with no reports.
+DEMO_REPORTS = True
+
 
 @asynccontextmanager
 async def lifespan(app):
     # Runs once when the server starts (before the first request):
-    # make sure the database file, its tables and the demo accounts exist.
-    database.init_db()
+    # make sure the database file, its tables and the demo accounts exist;
+    # a new file also gets the demo reports.
+    database.init_db(demo_reports=DEMO_REPORTS)
     yield
 
 

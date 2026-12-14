@@ -12,7 +12,7 @@ import re
 import secrets
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 # Where the database file lives: always next to this file, whichever folder the
 # server is started from. Tests point this at a temporary file.
@@ -64,8 +64,9 @@ def hash_password(password, salt_hex):
     return digest.hex()
 
 
-def init_db():
-    """Create the users table if missing; add the demo accounts if it is empty."""
+def init_db(demo_reports=False):
+    """Create the tables if missing; add the demo accounts if there are none.
+    With demo_reports, a new database also gets the demo reports."""
     with connect() as conn:
         conn.execute(
             """CREATE TABLE IF NOT EXISTS users (
@@ -123,6 +124,53 @@ def init_db():
                     " VALUES (?, ?, ?, ?, ?)",
                     (email, hash_password(password, salt), salt, role, department),
                 )
+            if demo_reports:
+                add_demo_reports(conn)
+
+
+# Reports a new database starts with, so every screen has something to show
+# (invented demo data): resident email, text, address, group, status,
+# department, days ago sent, days ago last changed, notes (text, for resident).
+DEMO_REPORTS = [
+    ("resident1@smartmoked.test",
+     "A large pothole in the right lane near the bus stop.",
+     "40 Jabotinsky Road", "Infrastructure", "In progress", "Roads", 4, 1,
+     [("A road crew will repair the pothole this week.", 1),
+      ("Crew B, asphalt patch, needs a lane closure.", 0)]),
+    ("resident1@smartmoked.test",
+     "The sidewalk is lifted by tree roots; people trip on it.",
+     "7 Rothschild Avenue", "Infrastructure", "Routed", "Roads", 3, 2, []),
+    ("resident2@smartmoked.test",
+     "Overflowing trash bins behind the community center.",
+     "5 HaShalom Street", "Environment", "In triage", None, 2, 2, []),
+    ("resident1@smartmoked.test",
+     "The streetlight at the corner of the park has been out for three nights.",
+     "12 Herzl Street", "Not sure", "In triage", None, 1, 1, []),
+]
+
+
+def add_demo_reports(conn):
+    now = datetime.now(timezone.utc)
+
+    def days_ago(days):
+        return (now - timedelta(days=days)).isoformat(timespec="seconds")
+
+    for number, (email, text, address, group, status, department, sent, changed,
+                 notes) in enumerate(DEMO_REPORTS, start=1):
+        user_id = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()[0]
+        cursor = conn.execute(
+            "INSERT INTO complaints (user_id, description, address, group_name, status,"
+            " created_at, request_id, updated_at, department)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id, text, address, group, status, days_ago(sent), f"demo-{number}",
+             days_ago(changed), department),
+        )
+        for note_text, for_resident in notes:
+            conn.execute(
+                "INSERT INTO notes (complaint_id, text, for_resident, created_at)"
+                " VALUES (?, ?, ?, ?)",
+                (cursor.lastrowid, note_text, for_resident, days_ago(changed)),
+            )
 
 
 def check_login(email, password):

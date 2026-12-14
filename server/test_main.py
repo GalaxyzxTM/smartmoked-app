@@ -17,6 +17,7 @@ def client(tmp_path, monkeypatch):
     # Each test gets its own fresh database file in a temporary folder, so
     # tests never touch the real data and never affect each other.
     monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "test.db"))
+    monkeypatch.setattr(main, "DEMO_REPORTS", False)  # start with no reports
     main.tokens.clear()
     # "with" runs the server's startup (creates tables + demo accounts).
     # TestClient calls the app directly in memory: no real server or port.
@@ -605,3 +606,31 @@ def test_list_200_is_fast(client):  # NFR-F3.1
     rows = client.get("/complaints", headers=headers).json()
     assert time.perf_counter() - start < 2
     assert len(rows) == 200
+
+
+def test_new_database_gets_demo_reports(tmp_path, monkeypatch):  # every screen has data
+    monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "demo.db"))
+    monkeypatch.setattr(main, "DEMO_REPORTS", True)
+    main.tokens.clear()
+    with TestClient(main.app) as client:
+        mine = client.get("/complaints", headers=auth(client)).json()
+        assert [r["ticket"] for r in mine] == ["SM-1004", "SM-1002", "SM-1001"]
+        details = client.get("/complaints/SM-1001", headers=auth(client)).json()
+        assert details["status"] == "In progress"
+        assert details["department"] == "Roads"
+        # Only the note for the resident; the internal one stays with staff.
+        assert [n["text"] for n in details["notes"]] == [
+            "A road crew will repair the pothole this week."
+        ]
+        roads = client.get("/queue", headers=auth(client, "roads@smartmoked.test")).json()
+        assert [i["ticket"] for i in roads] == ["SM-1001", "SM-1002"]
+        triage = client.get("/queue", headers=auth(client, TRIAGE)).json()
+        assert [i["ticket"] for i in triage] == ["SM-1003", "SM-1004"]
+
+
+def test_demo_reports_only_in_a_new_database(tmp_path, monkeypatch):  # never added twice
+    monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "demo.db"))
+    database.init_db(demo_reports=True)
+    database.init_db(demo_reports=True)  # a restart keeps the data as it is
+    with database.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM complaints").fetchone()[0] == 4
