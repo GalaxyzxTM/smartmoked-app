@@ -149,9 +149,8 @@ void main() {
     ApiService.client = fakeServer([noNetwork]);
     await openNewReport(tester);
     await fillIn(tester);
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Infrastructure').last);
+    await tester.ensureVisible(find.text('Infrastructure'));
+    await tester.tap(find.text('Infrastructure'));
     await tester.pumpAndSettle();
     await tapSend(tester);
 
@@ -159,6 +158,7 @@ void main() {
     expect(descriptionText(tester), streetlight);
     expect(find.text('Herzl 12'), findsOneWidget);
     expect(find.text('Infrastructure'), findsOneWidget);
+    expect(sent.single['group'], 'Infrastructure');
   });
 
   // AC-F2.7: a retry of the unchanged report carries the same request id.

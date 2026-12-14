@@ -54,6 +54,7 @@ The ticket number is derived from the row id (`SM-1001` = row 1), so it is uniqu
 | Path | Holds |
 |---|---|
 | `lib/main.dart` | the app, its theme and the first screen (Sign in) |
+| `lib/theme.dart` | the look in one place: brand colours, header and button gradients, the Material theme |
 | `lib/config.dart` | the server address for the emulator and the browser |
 | `lib/navigation.dart` | the one `RouteObserver`, so My Reports reloads when a screen above it closes |
 | `lib/screens/` | one file per screen: Sign in, My Reports, New Report, Confirmation, Report Details, Work Queue |
@@ -61,6 +62,8 @@ The ticket number is derived from the row id (`SM-1001` = row 1), so it is uniqu
 | `lib/services/api_service.dart` | the one class that does all HTTP calls and turns every failure into a message for the user |
 | `lib/utils/` | time formatting and text direction (`format.dart`), the character limit counted like the server (`text_limit.dart`) |
 | `lib/widgets/load_states.dart` | the failed-load message and the out-of-date banner shared by the list screens |
+| `lib/widgets/design.dart` | the shared look: status pill and tracker (icon + colour + the word), group chip, gradient header, main button, message boxes, empty state |
+| `android/app/src/main/res/` | the app icon: a vector adaptive icon (`mipmap-anydpi-v26`, `drawable/ic_launcher_*.xml`) |
 | `test/` | widget tests with a fake server (`MockClient`), one file per area |
 
 ## Server structure

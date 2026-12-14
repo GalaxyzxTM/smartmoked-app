@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../models/session.dart';
 import '../services/api_service.dart';
+import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/text_limit.dart';
+import '../widgets/design.dart';
 import 'confirmation_screen.dart';
 import 'sign_in_screen.dart';
 
@@ -130,13 +132,28 @@ class _NewReportScreenState extends State<NewReportScreen> {
     final discard = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        icon: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: AppColors.dangerBg,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(Icons.warning_amber_rounded, color: AppColors.danger),
+        ),
         title: const Text('Discard this report?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Keep writing'),
           ),
+          // Red, so the step that loses the text stands out.
           TextButton(
+            style: TextButton.styleFrom(
+              backgroundColor: const Color(0xFFD92D20),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+            ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Discard'),
           ),
@@ -153,7 +170,6 @@ class _NewReportScreenState extends State<NewReportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     // PopScope: with text typed, Back is held and the question is asked instead.
     return PopScope(
       canPop: !_hasText,
@@ -161,30 +177,21 @@ class _NewReportScreenState extends State<NewReportScreen> {
         if (!didPop) _confirmLeave();
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('New Report')),
+        appBar: brandAppBar(title: const Text('New Report')),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // First on the screen, with an icon, so it is seen before writing.
-              Card(
-                color: colors.errorContainer,
-                child: ListTile(
-                  leading: Icon(Icons.warning_amber, color: colors.onErrorContainer),
-                  title: Text(
-                    'Not for emergencies – if anyone is at risk, call emergency services',
-                    style: TextStyle(color: colors.onErrorContainer),
-                  ),
-                ),
-              ),
+              const EmergencyCard('Not for emergencies – if anyone is at risk, call emergency services'),
               const SizedBox(height: 16),
+              // The fields take their filled, rounded look from the app theme.
               TextField(
                 controller: _descriptionController,
                 decoration: InputDecoration(
                   labelText: 'What is the problem?',
                   alignLabelWithHint: true,
-                  border: const OutlineInputBorder(),
                   helperText: 'Please do not write names or phone numbers',
                   // With large text the hint wraps instead of being cut off.
                   helperMaxLines: 10,
@@ -203,7 +210,7 @@ class _NewReportScreenState extends State<NewReportScreen> {
                 controller: _addressController,
                 decoration: const InputDecoration(
                   labelText: 'Address',
-                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.place_outlined),
                 ),
                 readOnly: _sending,
                 textDirection: directionOf(_addressController.text),
@@ -215,49 +222,147 @@ class _NewReportScreenState extends State<NewReportScreen> {
                 onChanged: (_) => _changed(),
               ),
               const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                initialValue: _group,
-                // Takes the full width, so with very large text the group name
-                // fits the field instead of overflowing it.
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Group',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  for (final group in reportGroups)
-                    DropdownMenuItem(value: group, child: Text(group)),
-                ],
-                onChanged: _sending
+              const SectionLabel('Group'),
+              const SizedBox(height: 8),
+              _GroupPicker(
+                selected: _group,
+                // While sending, the group cannot change (like the fields).
+                onSelected: _sending
                     ? null
-                    : (value) {
-                        _group = value ?? reportGroups.first;
+                    : (group) {
+                        _group = group;
                         _changed();
                       },
               ),
               const SizedBox(height: 16),
-              if (_error != null)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error!,
-                    style: TextStyle(color: colors.error),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              const SizedBox(height: 16),
-              FilledButton(
+              if (_error != null) ...[
+                MessageBox(_error!),
+                const SizedBox(height: 16),
+              ],
+              BrandButton(
                 onPressed: _sending ? null : _send,
                 child: _sending
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        // The label tells screen-reader users what is happening.
-                        child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: 'Sending'),
-                      )
-                    : const Text('Send'),
+                    // The label tells screen-reader users what is happening.
+                    ? const ButtonSpinner('Sending')
+                    : const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.send_rounded, size: 18),
+                          SizedBox(width: 8),
+                          Text('Send'),
+                        ],
+                      ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// The four groups as tiles, one of them chosen. Two per row; one per row with
+// large text, so every name has room. onSelected null = locked (while sending).
+class _GroupPicker extends StatelessWidget {
+  final String selected;
+  final ValueChanged<String>? onSelected;
+
+  const _GroupPicker({required this.selected, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    final perRow = MediaQuery.textScalerOf(context).scale(1) > 1.3 ? 1 : 2;
+    final rows = <Widget>[];
+    for (var i = 0; i < reportGroups.length; i += perRow) {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 10));
+      final groups = reportGroups.skip(i).take(perRow).toList();
+      rows.add(
+        // Tiles side by side share the height of the taller one.
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var j = 0; j < groups.length; j++) ...[
+                if (j > 0) const SizedBox(width: 10),
+                Expanded(
+                  child: _GroupTile(
+                    group: groups[j],
+                    selected: groups[j] == selected,
+                    onTap: onSelected == null ? null : () => onSelected!(groups[j]),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+  }
+}
+
+// One group: its icon on its colour, then its name. The chosen one takes the
+// group's colour for its border and background, and shows a check.
+class _GroupTile extends StatelessWidget {
+  final String group;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const _GroupTile({required this.group, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final style = groupStyle(group);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: selected ? style.color : AppColors.fieldBorder, width: 1.5),
+    );
+    // Read out as a choice among four: "Infrastructure, selected".
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: Material(
+        color: selected ? style.background : Colors.white,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: shape,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    // White on the chosen tile, so it still stands out there.
+                    color: selected ? Colors.white : style.background,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(style.icon, size: 19, color: style.color),
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  fit: FlexFit.tight,
+                  child: Text(
+                    group,
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.ink),
+                  ),
+                ),
+                if (selected) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(color: style.color, shape: BoxShape.circle),
+                    child: const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

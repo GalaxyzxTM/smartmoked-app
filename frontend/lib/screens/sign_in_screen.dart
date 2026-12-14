@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/session.dart';
 import '../services/api_service.dart';
+import '../theme.dart';
 import '../utils/text_limit.dart';
+import '../widgets/design.dart';
 import 'my_reports_screen.dart';
 import 'work_queue_screen.dart';
 
@@ -95,84 +98,185 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('SmartMoked')),
-      // Center + SingleChildScrollView: on a small screen, in landscape or with
-      // the keyboard open, the form scrolls instead of overflowing.
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          // AutofillGroup: lets a password manager fill both fields together.
-          child: AutofillGroup(
-            child: Column(
-              children: [
-                TextField(
-                  controller: _emailController,
-                  decoration: const InputDecoration(labelText: 'Email'),
-                  keyboardType: TextInputType.emailAddress, // the keyboard with "@"
-                  textInputAction: TextInputAction.next, // keyboard key moves to Password
-                  autofillHints: const [AutofillHints.email],
-                  autocorrect: false,
-                  // 254 = the longest valid email; the server refuses longer.
-                  // Counted in code points, the way the server counts.
-                  inputFormatters: [CodePointLimit(254)],
-                  onChanged: _clearError,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _passwordController,
-                  decoration: InputDecoration(
-                    labelText: 'Password',
-                    suffixIcon: IconButton(
-                      icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
-                      tooltip: _showPassword ? 'Hide password' : 'Show password',
-                      onPressed: () => setState(() => _showPassword = !_showPassword),
+    // Light status-bar icons: they sit on the dark gradient, not on an app bar.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        // One scroll view for the whole page: on a small screen, in landscape or
+        // with the keyboard open, everything scrolls instead of overflowing.
+        body: SingleChildScrollView(
+          child: Column(
+            children: [
+              const _Hero(),
+              // Pulled up so the card overlaps the bottom of the gradient. The
+              // space it leaves below serves as the page's bottom margin.
+              Transform.translate(
+                offset: const Offset(0, -44),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+                          child: _form(),
+                        ),
+                      ),
                     ),
                   ),
-                  obscureText: !_showPassword, // hidden unless the eye is on
-                  // Even when shown, the keyboard must not capitalise, "correct"
-                  // or learn the password.
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  textInputAction: TextInputAction.done, // keyboard key signs in
-                  autofillHints: const [AutofillHints.password],
-                  inputFormatters: [CodePointLimit(128)],
-                  onChanged: _clearError,
-                  onSubmitted: (_) => _signIn(),
                 ),
-                const SizedBox(height: 16),
-                if (_error != null)
-                  // liveRegion: screen readers read the message out when it appears.
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      _error!,
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    // onPressed null = button disabled: no second request while waiting.
-                    onPressed: _loading ? null : _signIn,
-                    child: _loading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              semanticsLabel: 'Signing in',
-                            ),
-                          )
-                        : const Text('Sign in'),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _form() {
+    // AutofillGroup: lets a password manager fill both fields together.
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Welcome back',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Residents and city staff use the same sign-in',
+            style: TextStyle(fontSize: 13.5, color: AppColors.inkSoft),
+          ),
+          const SizedBox(height: 20),
+          TextField(
+            controller: _emailController,
+            decoration: const InputDecoration(
+              labelText: 'Email',
+              prefixIcon: Icon(Icons.mail_outline_rounded),
+            ),
+            keyboardType: TextInputType.emailAddress, // the keyboard with "@"
+            textInputAction: TextInputAction.next, // keyboard key moves to Password
+            autofillHints: const [AutofillHints.email],
+            autocorrect: false,
+            // 254 = the longest valid email; the server refuses longer.
+            // Counted in code points, the way the server counts.
+            inputFormatters: [CodePointLimit(254)],
+            onChanged: _clearError,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _passwordController,
+            decoration: InputDecoration(
+              labelText: 'Password',
+              prefixIcon: const Icon(Icons.lock_outline_rounded),
+              suffixIcon: IconButton(
+                icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
+                tooltip: _showPassword ? 'Hide password' : 'Show password',
+                onPressed: () => setState(() => _showPassword = !_showPassword),
+              ),
+            ),
+            obscureText: !_showPassword, // hidden unless the eye is on
+            // Even when shown, the keyboard must not capitalise, "correct"
+            // or learn the password.
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.done, // keyboard key signs in
+            autofillHints: const [AutofillHints.password],
+            inputFormatters: [CodePointLimit(128)],
+            onChanged: _clearError,
+            onSubmitted: (_) => _signIn(),
+          ),
+          const SizedBox(height: 16),
+          // MessageBox is a live region: screen readers read it when it appears.
+          if (_error != null) ...[
+            MessageBox(_error!),
+            const SizedBox(height: 16),
+          ],
+          BrandButton(
+            // onPressed null = button disabled: no second request while waiting.
+            onPressed: _loading ? null : _signIn,
+            child: _loading ? const ButtonSpinner('Signing in') : const Text('Sign in'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// The top of Sign in: the gradient with the pulse rings, the logo, the name
+// and one line on what the app is for.
+class _Hero extends StatelessWidget {
+  const _Hero();
+
+  @override
+  Widget build(BuildContext context) {
+    // No app bar here, so the gradient runs under the status bar and the
+    // content starts below it.
+    final top = MediaQuery.paddingOf(context).top;
+    return ClipRect(
+      child: DecoratedBox(
+        decoration: const BoxDecoration(gradient: AppGradients.header),
+        child: Stack(
+          children: [
+            const Positioned(right: -90, top: -110, child: HeaderRing(size: 280)),
+            const Positioned(right: -30, top: -50, child: HeaderRing(size: 170)),
+            const Positioned(left: -70, bottom: -40, child: HeaderRing(size: 200)),
+            SizedBox(
+              width: double.infinity,
+              child: Padding(
+                // The bottom 44 px are covered by the card.
+                padding: EdgeInsets.fromLTRB(24, top + 40, 24, 44 + 36),
+                child: const Column(
+                  children: [
+                    _Logo(),
+                    SizedBox(height: 16),
+                    Text(
+                      'SmartMoked',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: Colors.white),
+                    ),
+                    SizedBox(height: 6),
+                    Text(
+                      'Report a city problem. Follow it to the fix.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 15, color: Color(0xD9FFFFFF)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// A white pin tile inside a see-through frame.
+class _Logo extends StatelessWidget {
+  const _Logo();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 76,
+      height: 76,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(26),
+      ),
+      alignment: Alignment.center,
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: softShadow(opacity: 0.3),
+        ),
+        child: const Icon(Icons.location_on_rounded, color: AppColors.blue, size: 32),
       ),
     );
   }

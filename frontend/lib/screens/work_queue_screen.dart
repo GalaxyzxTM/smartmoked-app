@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../models/report.dart';
 import '../models/session.dart';
 import '../services/api_service.dart';
+import '../theme.dart';
 import '../utils/format.dart';
+import '../widgets/design.dart';
 import '../widgets/load_states.dart';
 import 'sign_in_screen.dart';
 
@@ -74,33 +76,87 @@ class _WorkQueueScreenState extends State<WorkQueueScreen> {
   @override
   Widget build(BuildContext context) {
     final department = widget.session.department;
+    final items = _items;
+    final count = items?.length ?? 0;
     return Scaffold(
-      appBar: AppBar(
+      // The darker violet staff header, so staff never mistake it for the
+      // resident app.
+      appBar: brandAppBar(
+        staff: true,
+        toolbarHeight: 96,
         // A staff account without a department shows the plain title, never "null".
         // scaleDown: with very large text the title shrinks instead of hiding
         // the department name.
         title: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
-          child: Text(department == null ? 'Work Queue' : 'Work Queue – $department'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // A small "Staff" badge above the title.
+              Container(
+                padding: const EdgeInsets.fromLTRB(8, 3, 10, 3),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.badge_outlined, size: 13, color: Colors.white),
+                    SizedBox(width: 5),
+                    Text(
+                      'Staff',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                department == null ? 'Work Queue' : 'Work Queue – $department',
+                style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: Colors.white),
+              ),
+              if (items != null && items.isNotEmpty)
+                Text(
+                  '$count ${count == 1 ? 'report' : 'reports'} · oldest first',
+                  style: TextStyle(fontSize: 13.5, color: Colors.white.withValues(alpha: 0.8)),
+                ),
+            ],
+          ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Refresh',
+            color: Colors.white,
+            style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.15)),
             onPressed: _load,
           ),
+          const SizedBox(width: 8),
           TextButton(
+            style: headerButtonStyle(),
             onPressed: () => signOut(context, widget.session),
-            child: const Text('Sign out'),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.logout_rounded, size: 16),
+                SizedBox(width: 6),
+                Text('Sign out'),
+              ],
+            ),
           ),
+          const SizedBox(width: 12),
         ],
         // A thin bar while a queue is shown and a refresh runs; its space is
         // always kept, so the list never jumps.
-        bottom: _items != null
+        bottom: items != null
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(4),
-                child: _loading ? const LinearProgressIndicator() : const SizedBox(height: 4),
+                child: _loading
+                    ? const LinearProgressIndicator(color: Colors.white, backgroundColor: Colors.white24)
+                    : const SizedBox(height: 4),
               )
             : null,
       ),
@@ -135,16 +191,20 @@ class _WorkQueueScreenState extends State<WorkQueueScreen> {
     }
     return ListView(
       physics: physics,
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
         if (items.isEmpty)
           const Padding(
-            padding: EdgeInsets.fromLTRB(24, 80, 24, 0),
-            child: Text('No reports in your queue',
-                textAlign: TextAlign.center, style: TextStyle(fontSize: 18)),
+            padding: EdgeInsets.fromLTRB(10, 60, 10, 0),
+            child: EmptyState(
+              icon: Icons.task_alt_rounded,
+              title: 'No reports in your queue',
+              subtitle: 'New reports for your department will show up here',
+            ),
           ),
-        for (final item in items) ...[
-          _QueueRow(item: item),
-          const Divider(height: 1),
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(height: 11),
+          _QueueRow(item: items[i]),
         ],
       ],
     );
@@ -159,7 +219,6 @@ class _QueueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final sent = formatTime(item.createdAt);
     // One unit for the screen reader, read as
     // "ticket, status, sent date, group, address, text".
@@ -168,51 +227,115 @@ class _QueueRow extends StatelessWidget {
       label: '${item.ticket}, ${item.status}, sent $sent, ${item.group}, ${item.address}, '
           '${item.description}',
       excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Wrap: with very large text the status moves to the next line.
-            SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 8,
-                children: [
-                  Text(item.ticket, style: theme.textTheme.titleMedium),
-                  // The status is always a word, never a colour alone.
-                  Text(item.status, style: TextStyle(color: theme.colorScheme.primary)),
-                ],
-              ),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        // The coloured strip on the left tells the group at a glance; the
+        // group is also written in its chip, never colour alone.
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: groupStyle(item.group).color, width: 5)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 15, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Wrap: with very large text the status moves to the next line.
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      Text(
+                        item.ticket,
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      // The status is always a word, never a colour alone.
+                      StatusPill(item.status),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 9),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    GroupChip(item.group),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.schedule_rounded, size: 14, color: AppColors.inkSoft),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            'Sent: $sent',
+                            style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                // The address on its own line, in its own direction: a long Hebrew
+                // address is cut at its own end ("…" on its left), never at its start.
+                Row(
+                  children: [
+                    const Icon(Icons.place_outlined, size: 14, color: AppColors.inkSoft),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        item.address,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textDirection: directionOf(item.address),
+                        style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 9),
+                // What the resident wrote, on a soft panel, cut after three lines.
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF6F8FC),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    item.description,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    textDirection: directionOf(item.description),
+                    style: const TextStyle(fontSize: 13.5, height: 1.4, color: AppColors.body),
+                  ),
+                ),
+                const SizedBox(height: 9),
+                // Staff never see who sent a report.
+                const Row(
+                  children: [
+                    Icon(Icons.visibility_off_outlined, size: 13, color: AppColors.inkFaint),
+                    SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        'Sender hidden',
+                        style: TextStyle(fontSize: 11.5, color: AppColors.inkFaint),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text('Sent: $sent', style: theme.textTheme.bodySmall),
-            const SizedBox(height: 4),
-            Text(item.group, style: theme.textTheme.bodySmall),
-            // The address on its own line, in its own direction: a long Hebrew
-            // address is cut at its own end ("…" on its left), never at its start.
-            SizedBox(
-              width: double.infinity,
-              child: Text(
-                item.address,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textDirection: directionOf(item.address),
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-            const SizedBox(height: 4),
-            SizedBox(
-              width: double.infinity,
-              child: Text(
-                item.description,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                textDirection: directionOf(item.description),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
