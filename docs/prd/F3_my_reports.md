@@ -2,6 +2,8 @@
 
 `F3 My Reports and Report Details · v1.0 · Approved · 2026-12-12 · app: SmartMoked · related to: FR-3, FR-29, FR-30, US-3`
 
+Responsible for specification and development: TM
+
 ## 1. Context and problem
 
 After sending a report (F2), a resident gets a ticket number, but nothing more. Residents describe city hotlines

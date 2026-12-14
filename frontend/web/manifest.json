@@ -1,6 +1,6 @@
 {
-    "name": "smartmoked",
-    "short_name": "smartmoked",
+    "name": "SmartMoked",
+    "short_name": "SmartMoked",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

@@ -1,5 +1,8 @@
 # SmartMoked
 
+[![Flutter CI](https://github.com/GalaxyzxTM/smartmoked-app/actions/workflows/flutter-ci.yml/badge.svg)](https://github.com/GalaxyzxTM/smartmoked-app/actions/workflows/flutter-ci.yml)
+[![Server CI](https://github.com/GalaxyzxTM/smartmoked-app/actions/workflows/server-ci.yml/badge.svg)](https://github.com/GalaxyzxTM/smartmoked-app/actions/workflows/server-ci.yml)
+
 A smart complaint hotline. Residents report a problem in their own words and follow its status; staff handle their
 department's reports in a work queue. *Moked* (מוקד) is Hebrew for a service hotline.
 
@@ -11,7 +14,7 @@ The project has two parts: a Flutter app and a small Python server it talks to.
 |---|---|
 | `frontend/` | Flutter (Dart) app, Android first, also runs in a browser |
 | `server/` | Python FastAPI server: the app's data and rules |
-| `docs/` | Architecture and the feature PRDs |
+| `docs/` | The product PRD, the architecture, the feature PRDs and screenshots |
 | `.github/workflows/` | Continuous integration for the app and the server |
 
 ## Requirements
@@ -77,8 +80,31 @@ The data lives in `server/smartmoked.db` (created automatically, not in Git). De
 | F4 Work Queue (staff) | [docs/prd/F4_work_queue.md](docs/prd/F4_work_queue.md) |
 
 Each feature PRD carries two kinds of IDs. Short ones (US-3, FR-5) are the product-level requirements of SmartMoked
-that the feature implements; IDs with the feature number (US-F4.1, FR-F2.3, AC-F3.8) belong to that feature alone.
-The PRD's last section maps every acceptance criterion to its automatic test and a manual check.
+that the feature implements, defined in the product PRD
+([docs/SmartMoked_Product_PRD.pdf](docs/SmartMoked_Product_PRD.pdf)); IDs with the feature number (US-F4.1, FR-F2.3,
+AC-F3.8) belong to that feature alone. The PRD's last section maps every acceptance criterion to its automatic test and
+a manual check.
+
+The product PRD describes the whole product, including the AI classification and the staff actions; the features
+above are the parts built so far.
+
+## Screenshots
+
+| Sign in | New Report | Confirmation |
+|---|---|---|
+| ![Sign in](docs/screenshots/01_sign_in.png) | ![New Report](docs/screenshots/02_new_report.png) | ![Confirmation](docs/screenshots/03_confirmation.png) |
+
+| My Reports | Report Details | Work Queue |
+|---|---|---|
+| ![My Reports](docs/screenshots/04_my_reports.png) | ![Report Details](docs/screenshots/05_report_details.png) | ![Work Queue](docs/screenshots/06_work_queue.png) |
+
+## Known limits
+
+- No AI classification yet: every new report goes to the Triage department's queue with the status *In triage*.
+- Staff can see their queue but not yet change a report's status or write notes, so no staff notes appear yet.
+- The address is typed; the phone's location is not used yet.
+- The demo runs over plain HTTP on one computer (server and emulator together); a real deployment needs HTTPS.
+- Accounts are the four demo accounts; there is no sign-up.
 
 ## Tests
 

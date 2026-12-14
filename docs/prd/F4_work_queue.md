@@ -2,6 +2,8 @@
 
 `F4 Work Queue · v1.0 · Approved · 2026-12-12 · app: SmartMoked · related to: FR-4, FR-20, FR-24`
 
+Responsible for specification and development: TM
+
 ## 1. Context and problem
 
 Residents can now send reports (F2) and follow them (F3), but on the city's side nobody sees them: a staff member

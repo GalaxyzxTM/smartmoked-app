@@ -2,6 +2,8 @@
 
 `F2 New Report and Confirmation · v1.0 · Approved · 2026-12-12 · app: SmartMoked · related to: FR-5 to FR-13, US-1, US-4`
 
+Responsible for specification and development: TM
+
 ## 1. Context and problem
 
 A resident who sees a problem in the city (a broken streetlight, a blocked drain, a lifted sidewalk) needs a quick
@@ -130,7 +132,9 @@ New Report:
 | phone numbers                        |
 |                                      |
 | Address  [________________________] |
-| Group    [ Not sure             v ]  |
+| Group                                |
+| [ Not sure       ] [ Infrastructure ]|
+| [ Environment    ] [ Safety hazard  ]|
 |                                      |
 | (error message, in red)              |
 |            [   Send   ]              |

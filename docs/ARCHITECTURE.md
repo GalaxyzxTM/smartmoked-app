@@ -53,7 +53,7 @@ The ticket number is derived from the row id (`SM-1001` = row 1), so it is uniqu
 
 | Path | Holds |
 |---|---|
-| `lib/main.dart` | the app, its theme and the first screen (Sign in) |
+| `lib/main.dart` | the app and the first screen (Sign in); the theme comes from `theme.dart` |
 | `lib/theme.dart` | the look in one place: brand colours, header and button gradients, the Material theme |
 | `lib/config.dart` | the server address for the emulator and the browser |
 | `lib/navigation.dart` | the one `RouteObserver`, so My Reports reloads when a screen above it closes |

@@ -2,6 +2,8 @@
 
 `F1 Sign in and sign out · v1.1 · Approved · 2026-12-12 · app: SmartMoked · related to: FR-1, FR-2, US-13, NFR-2`
 
+Responsible for specification and development: TM
+
 ## 1. Context and problem
 
 SmartMoked has two kinds of users: **residents**, who report problems, and **staff**, who handle them. Each staff
@@ -139,7 +141,8 @@ Demo accounts (invented data, password `demo1234` for all):
 ## 9. Out of scope
 
 - Creating an account in the app (accounts are ready-made).
-- "Stay signed in" after the app is closed.
+- "Stay signed in" after the app is closed. The product PRD keeps the sign-in on the phone; this feature deliberately
+  starts without it and keeps the pass in memory only (NFR-F1.4).
 - Password reset or change.
 - Locking an account after many failed tries.
 - Sign-in passes that expire after a time.
