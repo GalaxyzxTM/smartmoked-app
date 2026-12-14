@@ -10,8 +10,8 @@ Flutter app (frontend/)  --HTTP + JSON-->  Python FastAPI server (server/)  --> 
 - **The server** owns the data and the rules: who may see which report, what a valid report is, which department's
   queue a report belongs to. FastAPI checks each request's shape and lists every endpoint on its `/docs` page.
 - **The database** is one SQLite file next to the server (`server/smartmoked.db`, Python's built-in `sqlite3`). It
-  is created on the first start, with the demo accounts, and is not stored in the repository. A file from an older
-  version gets any missing column on start, keeping every report.
+  is created on the first start, with the demo accounts and four demo reports, and is not stored in the repository.
+  A file from an older version gets any missing column on start, keeping every report.
 
 ## Why this shape
 
@@ -55,7 +55,7 @@ The ticket number is derived from the row id (`SM-1001` = row 1), so it is uniqu
 |---|---|
 | `lib/main.dart` | the app and the first screen (Sign in); the theme comes from `theme.dart` |
 | `lib/theme.dart` | the look in one place: brand colours, header and button gradients, the Material theme |
-| `lib/config.dart` | the server address for the emulator and the browser |
+| `lib/config.dart` | the server address: `10.0.2.2` on Android (the emulator's name for the computer), `localhost` in a browser or on the desktop |
 | `lib/navigation.dart` | the one `RouteObserver`, so My Reports reloads when a screen above it closes |
 | `lib/screens/` | one file per screen: Sign in, My Reports, New Report, Confirmation, Report Details, Work Queue |
 | `lib/models/` | plain data classes with `fromJson` (session, report summary and details, queue item) |

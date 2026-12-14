@@ -116,6 +116,8 @@ My Reports --"New report"--> New Report --Send (valid)--> Confirmation --Done / 
 | New Report | Write and send a report | Type description and address, choose group, Send, Back | Confirmation, or stays with a message, or My Reports |
 | Confirmation | Proof the report arrived | Done (or Back) | My Reports |
 
+The wireframes show layout and content; the finished look is in the README's screenshots.
+
 New Report:
 
 ```
@@ -147,8 +149,11 @@ Confirmation:
 +--------------------------------------+
 | <- Report sent                       |
 |                                      |
-|            SM-1001                   |
-|      Sent to the triage team         |
+|             YOUR TICKET              |
+|               SM-1001                |
+|       Sent to the triage team        |
+| (●) In triage - ( ) Routed -         |
+|                 ( ) In progress      |
 |                                      |
 | [!] If anyone is at risk, call       |
 |     emergency services now           |

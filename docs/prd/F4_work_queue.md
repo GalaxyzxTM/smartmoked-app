@@ -91,22 +91,26 @@ Sign in (staff) -> Work Queue
 |---|---|---|---|
 | Work Queue (S6) | The department's complaints, oldest first | Refresh, Sign out | Sign in |
 
+The wireframe shows layout and content; the finished look is in the README's screenshots.
+
 ```
 +--------------------------------------+
+| [Staff]                              |
 | Work Queue – Triage    [⟳]  Sign out |
+| 2 reports · oldest first             |
 |--------------------------------------|
 | SM-1001                  In triage   |
-| Sent: 12 Dec 2026, 15:59             |
-| Infrastructure                       |
+| [Infrastructure]  Sent: 12 Dec 15:59 |
 | Herzl 12                             |
 | The streetlight next to building 12  |
 | has been out for three days          |
+| Sender hidden                        |
 |--------------------------------------|
 | SM-1002                  In triage   |
-| Sent: 12 Dec 2026, 16:01             |
-| Not sure                             |
+| [Not sure]        Sent: 12 Dec 16:01 |
 | Weizmann 3                           |
 | The drain on the corner is blocked   |
+| Sender hidden                        |
 +--------------------------------------+
 ```
 
@@ -185,7 +189,7 @@ Open questions: none.
 |---|---|---|
 | AC-F4.1 | Server `test_triage_queue_oldest_first`; app `queue shows items oldest first with their fields` | Sign in as `triage`, the oldest report on top |
 | AC-F4.2 | Server `test_triage_queue_has_every_resident` | Send as `resident2`, Refresh as `triage` |
-| AC-F4.3 | Server `test_department_queue_routed_and_in_progress` (data put in directly) | - |
+| AC-F4.3 | Server `test_department_queue_routed_and_in_progress` (data put in directly), `test_new_database_gets_demo_reports` | Start with a new database; sign in as `roads@`: SM-1001 (In progress) and SM-1002 (Routed) |
 | AC-F4.4 | Server `test_department_queue_empty_until_routed`; app `empty queue shows the empty text` | Sign in as `roads` |
 | AC-F4.5 | App `refresh shows a new report`, `refresh many taps makes one request` | Pull down |
 | AC-F4.6 | App `queue load failure shows Try again`, `failed refresh keeps the queue under a banner`, `server error shows Try again` | Stop the server, Refresh |

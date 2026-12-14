@@ -50,9 +50,9 @@ flutter pub get
 flutter run
 ```
 
-Pick the Android emulator or a browser when asked. The app reaches the server at `10.0.2.2:8000` on the Android
-emulator (the emulator's name for this computer) and at `localhost:8000` in a browser; other targets (a real phone,
-desktop) need the address changed in `frontend/lib/config.dart`.
+Pick the Android emulator, a browser or Windows desktop when asked. The app reaches the server at `10.0.2.2:8000` on
+the Android emulator (the emulator's name for this computer) and at `localhost:8000` in a browser or on the desktop;
+a real phone needs the computer's network address set in `frontend/lib/config.dart`.
 
 Signing out removes the sign-in on the server. If the server cannot be reached at that moment, the app still returns
 to Sign in; the old sign-in then ends when the server restarts.
@@ -68,7 +68,17 @@ The server creates these on its first start (invented demo data; password `demo1
 | `triage@smartmoked.test` | Staff, Triage | Work Queue – Triage |
 | `roads@smartmoked.test` | Staff, Roads | Work Queue – Roads |
 
-The data lives in `server/smartmoked.db` (created automatically, not in Git). Delete that file to start fresh.
+A new database also gets four invented demo reports, so every screen has something to show:
+
+| Ticket | Resident | Status | Shows |
+|---|---|---|---|
+| SM-1001 | resident1 | In progress, Roads | a staff note in Report Details; the Roads queue |
+| SM-1002 | resident1 | Routed, Roads | the Roads queue |
+| SM-1003 | resident2 | In triage | the Triage queue |
+| SM-1004 | resident1 | In triage | the Triage queue |
+
+Reports you send get the next numbers (SM-1005 on). The data lives in `server/smartmoked.db` (created automatically,
+not in Git). Delete that file to start fresh.
 
 ## Features
 
@@ -101,7 +111,7 @@ above are the parts built so far.
 ## Known limits
 
 - No AI classification yet: every new report goes to the Triage department's queue with the status *In triage*.
-- Staff can see their queue but not yet change a report's status or write notes, so no staff notes appear yet.
+- Staff can see their queue but not yet change a report's status or write notes; the demo reports show those states.
 - The address is typed; the phone's location is not used yet.
 - The demo runs over plain HTTP on one computer (server and emulator together); a real deployment needs HTTPS.
 - Accounts are the four demo accounts; there is no sign-up.

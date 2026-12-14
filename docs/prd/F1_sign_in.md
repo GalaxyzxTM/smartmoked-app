@@ -73,12 +73,19 @@ App starts -> Sign in --(resident)--> My Reports --Sign out--> Sign in
 | My Reports | The resident's area (its list is built in F3) | Sign out | Sign in |
 | Work Queue | The staff member's area (its list is built in F4) | Sign out | Sign in |
 
+The wireframes show layout and content; the finished look is in the README's screenshots.
+
 Sign in:
 
 ```
 +------------------------------+
-| SmartMoked                   |
+|          SmartMoked          |
+| Report a city problem.       |
+| Follow it to the fix.        |
 |                              |
+| Welcome back                 |
+| Residents and city staff use |
+| the same sign-in             |
 |  Email    [_______________]  |
 |  Password [_______________]  |
 |                              |
@@ -175,7 +182,7 @@ Open questions: none.
 
 | File | What | FR |
 |---|---|---|
-| `config.dart` | The server address, in one place (`10.0.2.2` on Android, `localhost` on web) | - |
+| `config.dart` | The server address, in one place (`10.0.2.2` on Android, `localhost` in a browser or on the desktop) | - |
 | `models/session.dart` | `Session` (token, role, department) with `fromJson` | FR-1 |
 | `services/api_service.dart` | All HTTP calls through one replaceable client (tests use a fake): `login`, `logout`; 8 s timeout; turns every failure into a message of section 8 | FR-1, FR-2, FR-F1.3, NFR-F1.2 |
 | `utils/text_limit.dart` | `CodePointLimit`: the email (254) and password (128) limits, counted in characters the way the server counts them | NFR-F1.7 |

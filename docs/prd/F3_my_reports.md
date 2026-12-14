@@ -98,11 +98,14 @@ Sign in -> My Reports --tap a row--> Report Details --Back--> My Reports
 | My Reports (S2) | The resident's reports | Open a report, New report, Refresh, Sign out | Report Details, New Report, Sign in |
 | Report Details (S5) | One report in full | Back, Try again | My Reports |
 
+The wireframes show layout and content; the finished look is in the README's screenshots.
+
 My Reports:
 
 ```
 +--------------------------------------+
 | My Reports            [⟳]  Sign out  |
+| 2 reports · newest first             |
 |--------------------------------------|
 | SM-1002                  In triage   |
 | The drain on the corner is blocked   |
@@ -126,7 +129,9 @@ Report Details:
 ```
 +--------------------------------------+
 | <- SM-1001                           |
-| Status        In triage              |
+| Status                               |
+| (●) In triage - ( ) Routed -         |
+|                 ( ) In progress      |
 | Sent          12 Dec 2026, 15:59     |
 | Last change   12 Dec 2026, 15:59     |
 |                                      |
@@ -226,7 +231,7 @@ Open questions: none.
 
 | AC | Automatic test | Manual check on the running app |
 |---|---|---|
-| AC-3.1 | Server `test_details_show_status_and_notes` (status and notes put in directly; a note not for the resident stays hidden); app `list and details show In progress and the note` | - |
+| AC-3.1 | Server `test_details_show_status_and_notes` (status and notes put in directly; a note not for the resident stays hidden); app `list and details show In progress and the note` | Start with a new database; as `resident1@` open SM-1001: In progress, Roads, one staff note |
 | AC-3.2 | Server `test_list_empty`; app `no reports shows the empty state` (pull-down works there) | Sign in as `resident2` before sending |
 | AC-F3.3 | Server `test_list_newest_first`, `test_list_text_is_cut_to_200`; app `list shows ticket status text and date` | Two reports, newest on top |
 | AC-F3.4 | App `list reloads after a new report`, `done on confirmation shows the new report`, `reload asked during a load runs after it` | Send, Done, the report is on top |
